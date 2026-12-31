@@ -1,0 +1,609 @@
+/*
+  app.js - Tela. A conta fica em modelo.js; o armazenamento e os índices, em dados.js.
+  "rascunho" guarda os campos como texto, do jeito que foram digitados. Só "Salvar" grava.
+  "feitas" já foram pagas e mudam o saldo; "planos" são simulação e só aparecem ao lado.
+*/
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const N = Modelo.lerNumero, IX = Dados.indices;
+  const real = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+  const brl = v => real.format(Math.abs(v) < 0.005 ? 0 : v);
+  const num = (v, c = 2) => v.toLocaleString('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: c });
+  const pct = v => num(v, 2) + '%';
+  const texto = v => num(v, 2);
+  const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  const mesAno = m => MES[m % 12] + '/' + Math.floor(m / 12);
+  const deMes = s => /^\d{4}-(0[1-9]|1[0-2])$/.test(s) ? +s.slice(0, 4) * 12 + +s.slice(5) - 1 : null;
+  const paraMes = m => Math.floor(m / 12) + '-' + String(m % 12 + 1).padStart(2, '0');
+  const plural = (n, um, varios) => n + ' ' + (n === 1 ? um : varios);
+  const hoje = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const dataBR = s => s.split('-').reverse().join('/');
+  const cria = (tag, classe, conteudo) => { const e = document.createElement(tag); if (classe) e.className = classe; if (conteudo != null) e.textContent = conteudo; return e; };
+  const TIPOS = { imovel: 'Imobiliário', veiculo: 'Veículo', cdc: 'CDC ou empréstimo', consorcio: 'Consórcio', outro: 'Outro' };
+
+  // ---------- estado ----------
+  const CAMPOS = ['nome', 'tipo', 'valor', 'total', 'inicio', 'dia', 'taxa', 'taxaTipo', 'parcela', 'parcelaC', 'adm', 'base', 'fundo', 'segC', 'seguro', 'indice', 'indicePct',
+    'reajusteEm', 'contemplacao', 'exSaldo', 'exEm', 'exRestam', 'quitacao', 'cet', 'modo'];
+  const VAZIO = { situacao: 'andamento', sistema: 'sac', nome: '', tipo: 'imovel', valor: '', total: '', inicio: '', dia: '10', taxa: '', taxaTipo: 'ano', parcela: '', parcelaC: '',
+    adm: '', base: 'ano', fundo: '', segC: '', seguro: '', indice: 'tr', indicePct: '', reajusteEm: '13', contemplacao: '', exSaldo: '', exEm: '', exRestam: '', quitacao: '', cet: '0,95', modo: 'prazo',
+    feitas: [], planos: [], seguros: {}, correcoes: {} };
+  const FREQ = ['uma', 'mes', 'ano', 'bienal'];
+  function limpa(d) { // só chaves conhecidas, com o tipo certo
+    const r = {}, modo = x => x.modo === 'parcela' ? 'parcela' : 'prazo', origem = x => x.origem === 'carta' ? 'carta' : 'proprio';
+    const lista = (v, f) => (Array.isArray(v) ? v : []).filter(x => x && typeof x === 'object').map(f);
+    const mapa = v => Object.fromEntries(Object.entries(v && typeof v === 'object' ? v : {}).filter(([m, x]) => deMes(m) != null && typeof x === 'string'));
+    for (const k in VAZIO) r[k] = d && typeof d[k] === 'string' ? d[k] : VAZIO[k];
+    r.feitas = lista(d?.feitas, x => ({ data: String(x.data ?? ''), valor: String(x.valor ?? ''), modo: modo(x), origem: origem(x) }));
+    r.planos = lista(d?.planos, x => ({ valor: String(x.valor ?? ''), freq: FREQ.includes(x.freq) ? x.freq : 'uma', ini: String(x.ini ?? ''), fim: String(x.fim ?? ''), modo: modo(x), origem: origem(x), pula: (Array.isArray(x.pula) ? x.pula : []).filter(m => deMes(m) != null) }));
+    r.seguros = mapa(d?.seguros); r.correcoes = mapa(d?.correcoes);
+    if (!TIPOS[r.tipo]) r.tipo = 'outro';
+    return r;
+  }
+  let contratos = [], exemplo = false, aberto = null, rascunho = null, original = null, S = null, aba = 'geral';
+  const pendentes = new Map(); // rascunhos não salvos, por contrato, enquanto a página estiver aberta
+  const rende = { pct: '100', cdi: '', isento: false }; // cdi vazio = o do Banco Central
+  try { const r = JSON.parse(localStorage.getItem('amortizacao:rende') || '{}'); for (const k in rende) if (typeof r[k] === typeof rende[k]) rende[k] = r[k]; } catch { /* preferência perdida, usa o padrão */ }
+  const mudou = () => !!rascunho && JSON.stringify(rascunho) !== original;
+  const ehSim = d => d.situacao === 'simulacao', ehCons = d => d.tipo === 'consorcio';
+
+  function exemplos() {
+    const h = hoje(), m = +h.slice(0, 4) * 12 + +h.slice(5, 7) - 1, em = (n, dia) => paraMes(m - n) + '-' + dia;
+    return [
+      { nome: 'Apartamento', tipo: 'imovel', sistema: 'sac', valor: '320.000,00', total: '360', inicio: paraMes(m - 61), taxa: '9,5', seguro: '115,00', indice: 'tr', indicePct: texto(IX.tr),
+        feitas: [{ data: em(38, '20'), valor: '15.000,00' }, { data: em(14, '12'), valor: '22.000,00' }], planos: [{ valor: '1.000,00', freq: 'mes', ini: paraMes(m + 1) }] },
+      { nome: 'Carro', tipo: 'veiculo', sistema: 'price', valor: '62.000,00', total: '48', inicio: paraMes(m - 13), taxa: '1,69', taxaTipo: 'mes', indice: 'nenhum', feitas: [{ data: em(5, '15'), valor: '6.000,00' }] },
+      { nome: 'CDC do equipamento', tipo: 'cdc', sistema: 'price', valor: '42.000,00', total: '60', inicio: paraMes(m - 23), parcela: '1.080,00', indice: 'nenhum', feitas: [{ data: em(9, '18'), valor: '3.500,00', modo: 'parcela' }] },
+      { nome: 'Consórcio', tipo: 'consorcio', valor: '150.000,00', total: '180', inicio: paraMes(m - 30), adm: '1,2', fundo: '0,2', segC: '0,3', indice: 'incc', indicePct: texto(IX.incc), contemplacao: paraMes(m - 8),
+        feitas: [{ data: em(8, '15'), valor: '35.000,00' }, { data: em(8, '15'), valor: '20.000,00', origem: 'carta' }] }
+    ].map((d, i) => ({ id: 'exemplo-' + i, dados: limpa(d) }));
+  }
+
+  // ---------- texto digitado -> contrato para o modelo ----------
+  const valorDe = x => { const v = N(x.valor); return v > 0 ? v : null; };
+  function erroFeita(d, x) {
+    if (!x.data) return 'Informe a data.';
+    if (x.data > hoje()) return 'A data ainda não chegou. Use a simulação.';
+    const ini = deMes(d.inicio);
+    if (ini != null && Modelo.mesVencido(x.data, N(d.dia) || 10) < ini - 1) return 'Data anterior ao contrato.';
+    return valorDe(x) ? '' : 'Informe o valor.';
+  }
+  function erroPlano(x) {
+    const ini = deMes(x.ini), fim = deMes(x.fim);
+    return !valorDe(x) ? 'Informe o valor.' : ini == null ? 'Informe o mês.' : x.freq !== 'uma' && x.fim && (fim == null || fim < ini) ? 'O fim vem antes do início.' : '';
+  }
+  const paraPlano = x => ({ valor: valorDe(x), freq: x.freq, ini: deMes(x.ini), fim: x.fim && x.freq !== 'uma' ? deMes(x.fim) : null, prazo: x.modo === 'prazo', embutido: x.origem === 'carta', pula: x.pula.map(deMes) });
+  function ler(d) {
+    const erros = {}, falta = [], sim = ehSim(d), cons = ehCons(d);
+    const v = (id, min, max) => {
+      const x = N(d[id], $(id).dataset.m === 'pct');
+      if (x === null) return null;
+      if (!(x >= min && x <= max)) { erros[id] = `use de ${num(min, 0)} a ${num(max, 0)}`; return null; }
+      return x;
+    };
+    const mapa = (o, p) => Object.fromEntries(Object.entries(o).map(([m, x]) => [deMes(m), N(x, p)]).filter(([, x]) => x >= 0));
+    const c = { tipo: d.tipo, situacao: d.situacao, sistema: d.sistema, taxaTipo: d.taxaTipo, valor: v('valor', 1, 1e9), total: v('total', 1, 600), inicio: deMes(d.inicio), dia: v('dia', 1, 31),
+      taxa: cons ? null : v('taxa', 0, d.taxaTipo === 'mes' ? 30 : 800), parcela: cons ? v('parcelaC', 1, 1e9) : v('parcela', 1, 1e9), seguro: cons ? 0 : v('seguro', 0, 1e6) || 0, seguroEm: cons ? {} : mapa(d.seguros),
+      indicePct: d.indice === 'nenhum' ? 0 : v('indicePct', 0, 50) || 0, corrEm: mapa(d.correcoes, true), extrato: null,
+      feitas: sim ? [] : d.feitas.filter(x => !erroFeita({ ...d, dia: d.dia || '10' }, x)).map(x => ({ data: x.data, valor: valorDe(x), prazo: x.modo === 'prazo', embutido: cons && x.origem === 'carta' })),
+      planos: d.planos.filter(x => !erroPlano(x)).map(x => ({ ...paraPlano(x), embutido: cons && x.origem === 'carta' })) };
+    if (cons) c.consorcio = { adm: v('adm', 0, 100), fundo: v('fundo', 0, 100), seguro: v('segC', 0, 100), base: d.base, reajusteEm: v('reajusteEm', 1, 600) || 13, contemplacao: deMes(d.contemplacao) };
+    if (!sim) {
+      const saldo = v('exSaldo', 0, 1e10), restam = v('exRestam', 1, 600);
+      if (saldo != null || restam != null || d.exEm) {
+        if (d.exEm > hoje()) erros.exEm = 'a data ainda não chegou';
+        else if (saldo != null && d.exEm) c.extrato = { saldo, restam, em: d.exEm };
+        else falta.push(saldo == null ? 'o saldo do extrato' : 'a data do extrato');
+      }
+    }
+    // Sem o valor financiado, a conta pode começar do extrato.
+    const peloExtrato = !cons && c.valor == null && c.extrato;
+    if (peloExtrato) { if (c.extrato.restam == null && !erros.exRestam) falta.push('as parcelas restantes do extrato'); }
+    else {
+      if (c.valor == null && !erros.valor) falta.push(cons ? 'o crédito' : 'o valor financiado');
+      if (c.total == null && !erros.total) falta.push('o número de parcelas');
+      if (c.inicio == null) falta.push('o mês da 1ª parcela');
+      if (c.extrato && c.inicio != null && Modelo.mesVencido(c.extrato.em, c.dia || 10) < c.inicio - 1) erros.exEm = 'data anterior ao contrato';
+    }
+    if (c.dia == null && !erros.dia) falta.push('o dia do vencimento');
+    if (cons ? c.consorcio.adm == null && c.parcela == null && !erros.adm && !erros.parcelaC : c.taxa == null && c.parcela == null && !erros.taxa && !erros.parcela) falta.push(cons ? 'a taxa de administração ou a parcela' : 'a taxa de juros ou a parcela');
+    return { c, erros, falta };
+  }
+  function analisar(d) {
+    const m = ler(d);
+    if (m.falta.length || Object.keys(m.erros).length) return { m };
+    const s = Modelo.montar(m.c, hoje());
+    return !s || s.impossivel ? { m, impossivel: true } : { m, s };
+  }
+
+  // ---------- campos com formato ----------
+  // Dinheiro ganha os pontos enquanto se digita e os centavos ao sair. Letra não entra.
+  const agrupa = s => s.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  function formata(el, ev) {
+    const m = el.dataset.m, tipo = ev.inputType; let v = el.value, direita = v.length - el.selectionStart;
+    if (tipo?.startsWith('insert') && v[el.selectionStart - 1] === '.' && m !== 'inteiro') v = v.slice(0, el.selectionStart - 1) + ',' + v.slice(el.selectionStart); // ponto do teclado numérico
+    else if (tipo === 'insertFromPaste' || (tipo === 'insertText' && ev.data?.length > 1) || (!tipo && /\./.test(v))) { const x = N(v, m === 'pct'); if (x >= 0) v = m === 'dinheiro' ? texto(x) : String(x).replace('.', ','); }
+    else if (tipo === 'deleteContentBackward' && m === 'dinheiro' && v.replace(/\D/g, '') === (el.antes || '').replace(/\D/g, '') && !(el.antes || '').includes(',', v.length - direita)) v = v.slice(0, Math.max(0, v.length - direita - 1)) + v.slice(v.length - direita); // apagou só o ponto
+    v = v.replace(m === 'inteiro' ? /\D/g : /[^\d,]/g, '');
+    let [int, ...dec] = v.split(','); const tem = dec.length > 0; dec = dec.join('');
+    int = int.replace(/^0+(?=\d)/, '').slice(0, m === 'dinheiro' ? 10 : 3);
+    if (m === 'dinheiro') int = agrupa(int);
+    v = int + (tem ? (int ? '' : '0') + ',' + dec.slice(0, m === 'pct' ? 4 : 2) : '');
+    if (v !== el.value) { el.value = v; if (document.activeElement === el) { const p = Math.max(0, v.length - direita); el.setSelectionRange(p, p); } }
+    el.antes = v;
+  }
+  document.addEventListener('input', ev => { if (ev.target.dataset?.m) formata(ev.target, ev); }, true);
+  document.addEventListener('focusin', ev => { if (ev.target.dataset?.m) { ev.target.antes = ev.target.value; } });
+  document.addEventListener('focusout', ev => {
+    const e = ev.target; if (e.dataset?.m !== 'dinheiro' || !e.value || e.readOnly) return;
+    const v = texto(N(e.value)); if (v !== e.value) { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); }
+  });
+
+  // ---------- lista ----------
+  const item = (rotulo, valor, novo) => { const d = cria('div'); d.append(cria('dt', '', rotulo), cria('dd', '', valor)); if (novo !== undefined) d.append(cria('dd', 'novo', novo || '')); return d; };
+  function cartao(r) {
+    const d = r.dados, { s } = analisar(d), a = cria('a', 'card contrato'), nome = cria('div', 'nome');
+    a.href = '#/c/' + encodeURIComponent(r.id);
+    nome.append(cria('b', '', d.nome || TIPOS[d.tipo]), cria('span', 'dica', TIPOS[d.tipo])); a.append(nome);
+    if (!s) a.append(cria('p', 'dica', 'Dados incompletos. Abra para terminar.'));
+    else {
+      const f = Modelo.restante(s.atual, s.kHoje), t = cria('div', 'trilho'), i = cria('i');
+      a.append(cria('p', 'numero menor', s.quitado ? 'Quitado' : brl(s.saldo)));
+      if (!s.quitado) a.append(cria('p', 'dica', `${plural(f.meses, 'parcela', 'parcelas')}, até ${mesAno(s.base + s.atual.meses)}. Próxima: ${brl(f.proxima)}`));
+      if (s.atual.extra) a.append(cria('p', 'dica', `Já amortizado: ${brl(s.atual.extra)}`));
+      i.style.transform = `scaleX(${s.atual.meses ? s.kHoje / s.atual.meses : 0})`; t.append(i); if (!ehSim(d)) a.append(t);
+    }
+    if (pendentes.has(r.id)) a.append(cria('p', 'dica alerta', 'Há alterações não salvas'));
+    return { el: a, s, d };
+  }
+  function desenharLista(estado) {
+    if (estado) desenharLista.estado = estado;
+    const e = desenharLista.estado, cheio = e === 'pronto' && contratos.length > 0;
+    $('e-carregando').hidden = e !== 'carregando'; $('e-erro').hidden = e !== 'erro';
+    $('e-vazio').hidden = !(e === 'pronto' && !contratos.length); $('e-lista').hidden = $('acoes-lista').hidden = !cheio;
+    $('faixa-exemplo').hidden = !(exemplo && cheio);
+    if (!cheio) return;
+    const itens = contratos.map(cartao), ativos = itens.filter(x => !ehSim(x.d)), sims = itens.filter(x => ehSim(x.d)), vivos = ativos.filter(x => x.s && !x.s.quitado);
+    $('contratos').replaceChildren(...ativos.map(x => x.el)); $('simulacoes').replaceChildren(...sims.map(x => x.el)); $('t-simulacoes').hidden = !sims.length;
+    $('resumo').hidden = !vivos.length;
+    const soma = f => brl(vivos.reduce((t, x) => t + f(x.s, Modelo.restante(x.s.atual, x.s.kHoje)), 0));
+    $('resumo').replaceChildren(item('Saldo devedor', soma(s => s.saldo)), item('Parcelas por mês', soma((s, f) => f.proxima)), item('Falta pagar', soma((s, f) => f.total)), item('Já amortizado', soma(s => s.atual.extra)));
+  }
+
+  // ---------- contrato ----------
+  function preencher() {
+    CAMPOS.forEach(k => { $(k).value = rascunho[k]; });
+    document.querySelector(`[name=sistema][value=${rascunho.sistema === 'sac' ? 'sac' : 'price'}]`).checked = true;
+    listas();
+  }
+  function listas() { $('feitas').replaceChildren(...rascunho.feitas.map(x => linhaLanc('feita', x))); $('planos').replaceChildren(...rascunho.planos.map(x => linhaLanc('plano', x))); }
+  let nLanc = 0;
+  function linhaLanc(tipo, x) {
+    const e = $('m-' + tipo).content.firstElementChild.cloneNode(true), c = k => e.querySelector(`[data-c=${k}]`), lista = () => rascunho[tipo + 's'], caixa = $(tipo + 's');
+    e.querySelectorAll('.campo').forEach(f => { const i = f.querySelector('[data-c]'), k = i.dataset.c; i.id = 'x' + (++nLanc); f.querySelector('label').htmlFor = i.id; i.value = x[k]; });
+    if (tipo === 'feita') c('data').max = hoje();
+    e.addEventListener('input', ev => { const k = ev.target.dataset.c; if (k in x) { x[k] = ev.target.value; pedir(); } });
+    e.addEventListener('change', ev => { if (['ini', 'freq'].includes(ev.target.dataset.c)) x.pula = []; });
+    c('tirar').addEventListener('click', () => {
+      const i = lista().indexOf(x); lista().splice(i, 1); e.remove(); pedir();
+      recado('Amortização removida.', () => { lista().splice(i, 0, x); caixa.insertBefore(linhaLanc(tipo, x), caixa.children[i] || null); pedir(); }, 'sair');
+    });
+    c('restaurar')?.addEventListener('click', () => { x.pula = []; pedir(); });
+    c('fiz')?.addEventListener('click', () => { // o que venceu deixa de ser simulação e passa a contar no saldo
+      const ate = S.base + S.kHoje, p = paraPlano(x), feitos = Modelo.ocorrencias(p, ate), i = lista().indexOf(x), copia = structuredClone(rascunho);
+      const datas = feitos.length ? feitos.map(noDia) : [hoje()];
+      datas.forEach(data => rascunho.feitas.push({ data, valor: x.valor, modo: x.modo, origem: x.origem }));
+      rascunho.feitas.sort((a, b) => a.data < b.data ? -1 : 1);
+      if (x.freq === 'uma') lista().splice(i, 1);
+      else x.ini = paraMes(Modelo.ocorrencias({ ...p, pula: [] }, ate + 60).find(m => m > ate && (feitos.length || m > p.ini)) ?? ate + 1);
+      listas(); pedir(); recado(plural(datas.length, 'amortização registrada', 'amortizações registradas') + ' em Já feitas.', () => { rascunho = copia; preencher(); pedir(); }, 'edicao');
+    });
+    e.x = x; return e;
+  }
+  // Data do vencimento em um mês; nunca depois de hoje.
+  const noDia = m => { const a = Math.floor(m / 12), me = m % 12 + 1, s = paraMes(m) + '-' + String(Math.min(N(rascunho.dia) || 10, Modelo.ultimoDia(a, me))).padStart(2, '0'); return s > hoje() ? hoje() : s; };
+  function notas() {
+    const d = rascunho, sim = ehSim(d), ate = S && S.base + S.kHoje;
+    [...$('feitas').children].forEach(e => {
+      const x = e.x, erro = erroFeita(d, x), k = S && !erro ? Modelo.mesVencido(x.data, N(d.dia) || 10) - S.base : 0, n = e.querySelector('[data-c=nota]');
+      n.textContent = erro || (!S ? '' : !S.doInicio && x.data <= S.c.extrato.em ? 'Já incluída no saldo do extrato.' : k > 0 ? `Depois da parcela ${k}` : 'Antes da 1ª parcela');
+      n.classList.toggle('alerta', !!erro);
+    });
+    [...$('planos').children].forEach(e => {
+      const x = e.x, erro = erroPlano(x), uma = x.freq === 'uma', c = k => e.querySelector(`[data-c=${k}]`), ini = deMes(x.ini);
+      e.querySelector('[data-r=fim]').hidden = uma; e.querySelector('[data-r=ini]').textContent = uma ? 'Em' : 'A partir de';
+      const venceu = !erro && S && !sim && Modelo.ocorrencias(paraPlano(x), ate).some(m => m < ate || uma);
+      c('fiz').hidden = sim || !!erro || !S || ini > ate + 1; c('restaurar').hidden = !x.pula.length;
+      c('nota').textContent = erro || (venceu ? 'O mês já passou e não entra na simulação. Se pagou, marque “Já fiz”.' : x.pula.length ? plural(x.pula.length, 'mês alterado', 'meses alterados') + ' na aba Parcelas.' : '');
+      c('nota').classList.toggle('alerta', !!erro || !!venceu);
+    });
+    const nome = ehCons(d) ? 'Lances e amortizações' : 'Amortizações';
+    $('h-feitas').textContent = nome + (ehCons(d) ? ' já feitos' : ' já feitas'); $('h-planos').textContent = nome + (ehCons(d) ? ' simulados' : ' simuladas');
+    $('t-feitas').textContent = S && S.atual.extra ? `Total: ${brl(S.atual.extra)}. Já descontado do saldo.` : 'O que você já pagou além das parcelas. Desconta do saldo.';
+    $('t-planos').textContent = S && S.simulado ? `Total: ${brl(S.simulado.extra - S.atual.extra)}. Não altera o saldo, só a coluna “Com a simulação”.` : 'Teste sem mexer no saldo. Aparece ao lado do contrato atual.';
+  }
+
+  let quadroPedido = 0;
+  const pedir = () => { if (!quadroPedido) quadroPedido = requestAnimationFrame(() => { quadroPedido = 0; if (rascunho) desenhar(); }); };
+  const NOMES_ABA = { geral: 'p-geral', parcelas: 'p-parcelas', quitacao: 'p-quitacao', contrato: 'p-contrato' };
+  function mostrarAba(nova) {
+    aba = nova;
+    document.querySelectorAll('#abas button').forEach(b => { const sim = b.dataset.aba === aba; b.setAttribute('aria-selected', sim); b.tabIndex = sim ? 0 : -1; });
+    for (const k in NOMES_ABA) $(NOMES_ABA[k]).hidden = k !== aba;
+    const vaga = $(aba === 'contrato' ? 'vaga-contrato' : 'vaga-geral'); if ($('k-feitas').parentNode !== vaga) vaga.append($('k-feitas'));
+    if (rascunho) { listas(); desenhar(); }
+  }
+  $('abas').addEventListener('click', ev => {
+    const b = ev.target.closest('[data-aba]'); if (!b || b.dataset.aba === aba) return;
+    const topo = $('fixo').offsetTop; mostrarAba(b.dataset.aba); if (scrollY > topo) scrollTo(0, topo);
+  });
+  $('abas').addEventListener('keydown', ev => {
+    const p = { ArrowRight: 1, ArrowLeft: -1 }[ev.key]; if (!p) return;
+    const l = [...$('abas').children], b = l[(l.findIndex(x => x.dataset.aba === aba) + p + l.length) % l.length]; mostrarAba(b.dataset.aba); b.focus();
+  });
+  new ResizeObserver(() => $('v-contrato').style.setProperty('--topo', $('fixo').offsetHeight + 'px')).observe($('fixo'));
+
+  function desenhar() {
+    const d = rascunho, sim = ehSim(d), cons = ehCons(d), { m, s, impossivel } = analisar(d);
+    S = s || null;
+    $('c-nome').textContent = d.nome || (aberto === 'simular' ? 'Nova simulação' : aberto === 'novo' ? 'Novo contrato' : TIPOS[d.tipo]);
+    const cl = $('v-contrato').classList; cl.toggle('simulacao', sim); cl.toggle('consorcio', cons);
+    $('l-valor').textContent = cons ? 'Crédito (carta)' : 'Valor financiado';
+    $('l-indice').textContent = cons ? 'Reajuste anual' : 'Correção'; $('b-indicePct').hidden = d.indice === 'nenhum';
+    document.querySelector('[data-aba=geral]').textContent = cons ? 'Lances' : 'Amortizações';
+    $('d-indice').textContent = d.indice === 'nenhum' ? '' : (d.indice === 'outro' ? '' : d.indice === 'ipca' || d.indice === 'incc' ? 'Sugestão: últimos 12 meses do índice. ' : 'Sugestão: taxa atual repetida por um ano. ') + 'Para usar a correção real de um mês, edite na aba Parcelas.';
+    const exc = Object.keys(d.seguros).length + Object.keys(d.correcoes).length;
+    $('d-excecoes').hidden = !exc; $('d-excecoes').firstElementChild.textContent = plural(exc, 'valor alterado', 'valores alterados') + ' na aba Parcelas.';
+    CAMPOS.forEach(k => { const i = $(k), caixa = i.closest('.caixa'), e = m.erros[k]; caixa.classList.toggle('erro', !!e); i.setAttribute('aria-invalid', !!e); });
+    const x = N(d.taxa, true);
+    $('d-taxa').textContent = cons ? '' : x > 0 ? `Equivale a ${d.taxaTipo === 'mes' ? num(Modelo.anual(x / 100), 2) + '% ao ano' : num(Modelo.mensal(x) * 100, 4) + '% ao mês'}.` : S && d.parcela ? `Calculada: ${num(S.i * 100, 4)}% ao mês, ${num(Modelo.anual(S.i))}% ao ano.` : '';
+    $('d-parcela').textContent = S && !cons && x != null ? `Pela taxa: ${brl(S.calculada)}.` : '';
+    const t = S && S.taxas;
+    $('d-adm').textContent = !t ? '' : `${brl(t.adm)}, ${pct(t.adm / m.c.valor * 100)} do crédito` + (d.adm ? '.' : ', calculada pela parcela.');
+    $('d-extrato').textContent = S && S.atual.ajuste ? `Diferença para o calculado: ${brl(S.atual.ajuste)}.` : '';
+
+    const nomeCampo = k => document.querySelector(`label[for=${k}]`).textContent, erros = Object.keys(m.erros), p = $('pendencia');
+    p.hidden = !!s;
+    if (!s) p.textContent = impossivel ? 'Com essa parcela, o valor não seria pago no prazo. Confira valor, parcela e número de parcelas.'
+      : erros.length ? erros.map(k => `${nomeCampo(k)}: ${m.erros[k]}.`).join(' ')
+        : 'Para calcular, falta ' + (m.falta.length > 1 ? m.falta.slice(0, -1).join(', ') + ' e ' : '') + m.falta[m.falta.length - 1] + '.';
+    $('excel').hidden = $('imprimir').hidden = !s;
+    faixa(sim); notas();
+    ['novo-plano'].forEach(k => { $(k).disabled = !S || S.quitado; });
+    [['p-geral', aba === 'geral'], ['p-parcelas', aba === 'parcelas'], ['p-quitacao', aba === 'quitacao']].forEach(([k, v]) => { $(k).hidden = !v || !S; });
+    if (S) { if (aba === 'geral') { quadro(); sistemas(); grafico(); } else if (aba === 'parcelas') tabela(); else if (aba === 'quitacao') quitacao(); }
+    barra();
+  }
+
+  function faixa(sim) {
+    if (!S) { $('faixa').replaceChildren(...['Saldo devedor', 'Próxima parcela', 'Restam', 'Última parcela', 'Falta pagar', S === null && ehCons(rascunho) ? 'Reajustes a pagar' : 'Juros e encargos a pagar'].map(r => item(r, '–', ''))); return; }
+    const a = Modelo.restante(S.atual, S.kHoje), b = S.simulado && Modelo.restante(S.simulado, S.kHoje), fim = r => r.meses ? mesAno(S.base + r.meses) : '–';
+    const sf = b && Modelo.saldoEm(S.simulado, S.kHoje), par = (r, f, x, y) => item(r, f(x), b && f(x) !== f(y) ? '→ ' + f(y) : '');
+    $('faixa').replaceChildren(par(sim ? (ehCons(rascunho) ? 'Crédito + taxas' : 'Valor financiado') : 'Saldo devedor', brl, S.saldo, sf), par('Próxima parcela', brl, a.proxima, b?.proxima), par('Restam', v => plural(v, 'parcela', 'parcelas'), a.meses, b?.meses),
+      par('Última parcela', fim, S.atual, S.simulado), par('Falta pagar', brl, a.total, b?.total), par(S.consorcio ? 'Reajustes a pagar' : 'Juros e encargos a pagar', brl, a.encargos, b?.encargos));
+  }
+
+  // ---------- quadro resumo ----------
+  function versoes() {
+    const v = [], mexeu = S.atual.extra > 0 || S.c.extrato && S.doInicio;
+    if (mexeu && S.doInicio) v.push(['Sem amortizar', S.original]);
+    v.push([S.simulado || mexeu ? 'Atual' : 'Contrato', S.atual]);
+    if (S.simulado) v.push(['Com a simulação', S.simulado]);
+    return v;
+  }
+  function linhasQuadro() { // [rótulo, formato, valores..., destaque]
+    const vs = versoes(), c = S.c, l = [], enc = r => r.juros + r.correcao + r.seguros;
+    const poe = (nome, f, forte, so = true) => { const v = vs.map(([, r]) => f(r)); if (so || v.some(x => typeof x !== 'number' || Math.abs(x) > 0.004)) l.push({ nome, v, forte }); };
+    const ult = r => r.linhas[r.meses - 1], t = S.taxas;
+    if (S.consorcio) {
+      poe('Crédito contratado', () => c.valor);
+      poe('Administração', () => t.adm, false, false); poe('Fundo de reserva', () => t.fundo, false, false); poe('Seguro', () => t.seguro, false, false);
+      poe('Reajustes', r => r.correcao);
+    } else {
+      poe(S.doInicio ? 'Valor financiado' : 'Saldo do extrato', () => S.valor);
+      poe('Juros', r => r.juros); poe('Correção', r => r.correcao, false, false); poe('Seguros e tarifas', r => r.seguros, false, false);
+    }
+    poe('Ajuste pelo extrato', r => r.ajuste, false, false);
+    poe('Lance embutido (pago pela carta)', r => -r.embutido, false, false);
+    poe('Total pago', r => r.total, true);
+    poe(S.consorcio ? 'Lances e amortizações do bolso, incluídos no total' : 'Amortizações, incluídas no total', r => r.extra - r.embutido, false, false);
+    if (S.kHoje) { poe('Já pago', r => r.fluxo.slice(0, S.kHoje + 1).reduce((x, y) => x + y, 0)); poe('Falta pagar', r => Modelo.restante(r, S.kHoje).total); }
+    if (S.consorcio && c.consorcio.contemplacao != null) { poe('Crédito na contemplação', () => S.credito); poe('Crédito líquido do lance embutido', r => S.credito - r.embutido, false, true); }
+    poe('Primeira parcela', r => r.linhas[0]?.parcela ?? 0); poe('Última parcela', r => ult(r)?.parcela ?? 0);
+    poe('Parcelas', r => String(r.meses)); poe('Fim', r => mesAno(S.base + r.meses));
+    if (vs.length > 1) { const b = vs[0][1]; poe('Economia', r => r === b ? '–' : enc(b) - enc(r), true); poe('Parcelas a menos', r => r === b ? '–' : String(b.meses - r.meses)); }
+    return { vs, l };
+  }
+  function encher(t, cab, linhas) {
+    const h = cria('thead'), b = cria('tbody'), tr = (cs, tag, forte) => { const r = cria('tr', forte ? 'forte' : ''); cs.forEach((v, i) => { const e = cria(i && tag !== 'th' ? 'td' : 'th', cab[i] === 'Com a simulação' ? 'sim' : '', typeof v === 'number' ? brl(v) : v); if (e.tagName === 'TH') e.scope = tag === 'th' ? 'col' : 'row'; r.append(e); }); return r; };
+    h.append(tr(cab, 'th')); linhas.forEach(l => b.append(tr([l.nome, ...l.v], 'td', l.forte))); t.replaceChildren(h, b);
+  }
+  function quadro() {
+    const { vs, l } = linhasQuadro(); encher($('quadro'), ['', ...vs.map(v => v[0])], l);
+    $('n-quadro').textContent = S.doInicio ? (S.consorcio ? 'Do início ao fim do grupo.' : 'Contrato inteiro, da 1ª à última parcela.') : `A partir do extrato de ${dataBR(S.c.extrato.em)}. Informe o valor financiado para ver o contrato inteiro.`;
+  }
+  function sistemas() {
+    const cons = S.consorcio; $('k-sistemas').hidden = !(cons || ehSim(rascunho)) || !S.doInicio; if ($('k-sistemas').hidden) return;
+    const c = S.c, cet = N(rascunho.cet, true), i = cons ? (cet || 0) / 100 : S.i, base = S.original;
+    const fin = sac => cons ? Modelo.simular({ saldo: c.valor, i, n: c.total, sac }) : Modelo.montar({ ...c, sistema: sac ? 'sac' : 'price', planos: [], feitas: [], extrato: null }, hoje()).original;
+    const rs = [...(cons ? [base] : []), fin(false), fin(true)], v = f => rs.map(f), custo = r => r.total - c.valor;
+    $('t-sistemas').textContent = cons ? 'Consórcio e financiamento' : 'Price e SAC';
+    encher($('s-tabela'), ['', ...(cons ? ['Consórcio'] : []), 'Price', 'SAC'], [
+      { nome: 'Primeira parcela', v: v(r => r.linhas[0].parcela) }, { nome: 'Última parcela', v: v(r => r.linhas[r.meses - 1].parcela) },
+      { nome: cons ? 'Custo: taxas e reajustes, ou juros' : 'Juros e encargos', v: v(custo) }, { nome: 'Total pago', v: v(r => r.total), forte: true },
+      { nome: 'Custo sobre o crédito', v: v(r => pct(custo(r) / c.valor * 100)) }, { nome: 'Por ano, simples', v: v(r => pct(custo(r) / c.valor * 100 / (c.total / 12))) }]);
+    $('s-nota').textContent = cons ? `Mesmo crédito e prazo, sem lances. CET de ${num(cet || 0, 2)}% ao mês = ${pct(Modelo.anual(i))} ao ano. No financiamento o dinheiro sai na hora; no consórcio, na contemplação.` : '';
+  }
+
+  // ---------- quitação ----------
+  function quitacao() {
+    const cdi = rende.cdi ? N(rende.cdi, true) : IX.cdi, tx = { cdi: cdi || 0, pct: N(rende.pct, true) || 0, isento: rende.isento }, banco = N(rascunho.quitacao), valor = banco > 0 ? banco : S.saldo;
+    if (document.activeElement !== $('cdi')) $('cdi').value = rende.cdi || texto(IX.cdi);
+    if (document.activeElement !== $('pct')) $('pct').value = rende.pct;
+    $('isento').checked = rende.isento;
+    $('cdi-dica').textContent = rende.cdi ? `Banco Central hoje: ${pct(IX.cdi)}. Apague para voltar a ele.` : IX.aoVivo ? 'CDI do Banco Central.' : `CDI de ${IX.data}; o Banco Central não respondeu.`;
+    $('q-dica').textContent = banco > 0 ? `Saldo calculado: ${brl(S.saldo)}.` : `Vazio: usa o saldo calculado, ${brl(S.saldo)}.`;
+    if (S.quitado) { $('q-tabela').replaceChildren(); $('q-notas').replaceChildren(cria('li', '', 'Contrato quitado.')); return; }
+    const cols = [['Quitar hoje', Modelo.quitar(S, valor, tx)]]; if (S.simulado) cols.push(['Com a simulação', Modelo.adiantar(S, tx)]);
+    const v = f => cols.map(c => f(c[1])), fim = mesAno(S.base + S.atual.meses);
+    encher($('q-tabela'), ['', ...cols.map(c => c[0])], [
+      { nome: 'Dinheiro usado', v: v(q => q.usado) }, { nome: 'Deixa de pagar', v: v(q => q.evita), forte: true },
+      { nome: 'Custo da dívida ao ano', v: v(q => q.custoAno == null || q.fim < 12 && S.consorcio ? '–' : pct(q.custoAno)) }, { nome: 'Aplicação ao ano, líquida', v: v(q => pct(q.liquidoAno)) },
+      { nome: `Diferença em ${fim}: pagar antes menos aplicar`, v: v(q => q.diferenca), forte: true }, { nome: 'Rendimento em que os dois empatam', v: v(q => q.empate == null ? '–' : num(q.empate, 0) + '% do CDI') }]);
+    const notas = ['Pagar antes: as parcelas que deixam de existir são aplicadas. Aplicar: o dinheiro rende e as parcelas seguem.', 'O CDI informado vale até o fim do contrato.'];
+    if (S.consorcio) notas.push('Cota não contemplada: quitar não libera o crédito.');
+    $('q-notas').replaceChildren(...notas.map(t => cria('li', '', t)));
+  }
+
+  // ---------- gráfico ----------
+  const SVG = 'http://www.w3.org/2000/svg';
+  const forma = (tag, attrs) => { const e = document.createElementNS(SVG, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+  let G = null;
+  function grafico() {
+    const palco = $('palco'), W = palco.clientWidth, H = 240; if (!W) return;
+    const cor = { 'Sem amortizar': 'sem', 'Com a simulação': 'sim' }, E = 58, D = 8, T = 10, B = 24, svg = palco.querySelector('svg');
+    const series = versoes().map(([nome, r]) => ({ nome, classe: cor[nome] || 'atual', v: [r.aberto, ...r.linhas.map(l => l.saldo)] })), n = Math.max(...series.map(x => x.v.length)) - 1;
+    const topo = Math.max(...series.flatMap(x => x.v)), bruto = topo / 3, p10 = Math.pow(10, Math.floor(Math.log10(bruto))), passo = [1, 2, 2.5, 5, 10].map(x => x * p10).find(x => x >= bruto), alto = passo * 3;
+    const x = k => E + (W - E - D) * k / n, y = v => T + (H - T - B) * (1 - v / alto), f = document.createDocumentFragment();
+    for (let g = 0; g <= 3; g++) {
+      f.append(forma('line', { x1: E, x2: W - D, y1: y(g * passo), y2: y(g * passo), class: 'grade-y' }));
+      const t = forma('text', { x: E - 8, y: y(g * passo) + 4, 'text-anchor': 'end' }), v = g * passo;
+      t.textContent = v >= 1e6 ? num(v / 1e6, v % 1e6 ? 1 : 0) + ' mi' : v >= 1000 ? num(v / 1000, v % 1000 ? 1 : 0) + ' mil' : num(v, 0); f.append(t);
+    }
+    const marcas = Math.min(n, Math.max(2, Math.floor((W - E) / 90)));
+    for (let g = 0; g <= marcas; g++) {
+      const k = Math.round(n * g / marcas), t = forma('text', { x: x(k), y: H - 4, 'text-anchor': g === 0 ? 'start' : g === marcas ? 'end' : 'middle' });
+      t.textContent = mesAno(S.base + k); f.append(t);
+    }
+    if (S.kHoje) f.append(forma('line', { x1: x(S.kHoje), x2: x(S.kHoje), y1: T, y2: H - B, class: 'agora' }));
+    series.forEach(s => f.append(forma('path', { class: s.classe, d: s.v.map((q, k) => (k ? 'L' : 'M') + x(k).toFixed(1) + ' ' + y(q).toFixed(1)).join('') })));
+    const mira = forma('line', { y1: T, y2: H - B, class: 'mira', visibility: 'hidden' }); f.append(mira);
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H); svg.replaceChildren(f);
+    $('chaves').replaceChildren(...series.map(s => cria('span', 'chave ' + s.classe, s.nome)));
+    palco.setAttribute('aria-label', 'Saldo devedor. ' + series.map(s => `${s.nome}: zera em ${mesAno(S.base + s.v.length - 1)}.`).join(' ') + ' Use as setas para ler mês a mês.');
+    G = { x, n, series, mira, base: S.base, W, E, D, k: S.kHoje }; $('balao').hidden = true;
+  }
+  function mirar(k) {
+    if (!G) return; k = Math.max(0, Math.min(G.n, k)); G.k = k;
+    G.mira.setAttribute('x1', G.x(k)); G.mira.setAttribute('x2', G.x(k)); G.mira.setAttribute('visibility', 'visible');
+    const b = $('balao');
+    b.replaceChildren(cria('span', 'dica', `${mesAno(G.base + k)}, parcela ${k}`), ...G.series.map(s => { const p = cria('span', 'chave ' + s.classe); p.append(cria('b', '', brl(s.v[k] || 0)), ' ' + s.nome.toLowerCase()); return p; })); b.hidden = false;
+    const w = b.offsetWidth; b.style.transform = `translateX(${Math.max(0, Math.min(G.W - w, G.x(k) + (G.x(k) + w + 12 > G.W ? -w - 12 : 12)))}px)`;
+  }
+  const largar = () => { if (G) { G.mira.setAttribute('visibility', 'hidden'); $('balao').hidden = true; } };
+  const palco = $('palco');
+  const apontar = ev => { if (!G) return; const r = palco.getBoundingClientRect(); mirar(Math.round((ev.clientX - r.left - G.E) / (G.W - G.E - G.D) * G.n)); };
+  palco.addEventListener('pointermove', apontar); palco.addEventListener('pointerdown', apontar);
+  palco.addEventListener('pointerleave', largar); palco.addEventListener('blur', largar);
+  palco.addEventListener('focus', () => { if (palco.matches(':focus-visible')) mirar(G?.k || 0); });
+  palco.addEventListener('keydown', ev => { const p = { ArrowRight: 1, ArrowLeft: -1, PageDown: 12, PageUp: -12, Home: -1e4, End: 1e4 }[ev.key]; if (p) { ev.preventDefault(); mirar(G.k + p); } });
+  new ResizeObserver(() => { if (rascunho && S && aba === 'geral') pedir(); }).observe(palco);
+
+  // ---------- parcelas ----------
+  // [chave, título, classe, tipo do campo editável]
+  const COLUNAS = [['mes', 'Mês'], ['n', 'Nº'], ['anterior', 'Saldo atual', 'ant'], ['corrPct', 'Correção %', 'corr edita pct', 'pct'], ['correcao', 'Correção', 'corr'], ['juros', 'Juros', 'fin'], ['amort', 'Amortização', 'fin'],
+    ['seguro', 'Seguros e tarifas', 'fin seg edita', 'dinheiro'], ['parcela', 'Parcela'], ['extra', 'Amortização extra', 'edita', 'dinheiro'], ['saldo', 'Saldo devedor']];
+  const EDITA = { corrPct: 'correcoes', seguro: 'seguros' };
+  const titulo = (k, t) => !S.consorcio ? t : { corrPct: 'Reajuste %', correcao: 'Reajuste', extra: 'Lance ou amortização', saldo: 'Novo saldo' }[k] || t;
+  function dadosParcelas() {
+    const r = S.simulado || S.atual; let antes = r.aberto;
+    const l = r.linhas.map(x => { const o = { ...x, n: x.k, mes: S.base + x.k, anterior: antes, corrPct: antes > 0.005 ? x.correcao / antes * 100 : 0 }; antes = x.saldo; return o; });
+    if (r.extraInicial) l.unshift({ k: 0, n: 0, mes: S.base, anterior: r.aberto + r.extraInicial, corrPct: 0, correcao: 0, juros: 0, amort: 0, seguro: 0, parcela: 0, extra: r.extraInicial, saldo: r.aberto });
+    return l;
+  }
+  function porAno(l) {
+    const g = new Map();
+    l.forEach(x => { const a = Math.floor(x.mes / 12), o = g.get(a); if (!o) g.set(a, { ...x, ano: a, n: x.k ? 1 : 0 }); else { ['correcao', 'juros', 'amort', 'seguro', 'parcela', 'extra'].forEach(k => { o[k] += x[k]; }); o.n += 1; o.saldo = x.saldo; } });
+    return [...g.values()];
+  }
+  const doMes = mes => ({ feitas: rascunho.feitas.filter(x => x.data && Modelo.mesVencido(x.data, N(rascunho.dia) || 10) === mes), unicos: rascunho.planos.filter(x => x.freq === 'uma' && deMes(x.ini) === mes),
+    repetem: rascunho.planos.filter(x => x.freq !== 'uma' && !erroPlano(x) && Modelo.ocorrencias({ ...paraPlano(x), pula: [] }, mes).includes(mes)) });
+  function tabela() {
+    const t = $('tabela'), anual = document.querySelector('[name=visao]:checked').value === 'ano', todas = dadosParcelas(), pagas = todas.filter(x => x.k <= S.kHoje).length;
+    const verPagas = $('ver-pagas').checked, l = anual ? porAno(todas) : verPagas ? todas : todas.filter(x => x.k > S.kHoje);
+    document.querySelectorAll('.so-mensal').forEach(e => { e.hidden = anual; });
+    $('l-pagas').hidden = anual || !pagas; $('l-pagas').lastElementChild.textContent = `Mostrar as ${pagas} já pagas`;
+    $('n-tabela').textContent = 'Os campos com fundo são editáveis: ' + (S.consorcio ? 'reajuste e lance ou amortização.' : 'correção, seguros e amortização extra.') + ' Mês já pago entra em “já feitas”; mês futuro, em “simuladas”.';
+    t.classList.toggle('cons', S.consorcio); t.classList.toggle('sem-corr', rascunho.indice === 'nenhum' && !Object.keys(rascunho.correcoes).length);
+    t.tHead.replaceChildren((() => { const r = cria('tr'); COLUNAS.forEach(([k, nome, cl]) => { const h = cria('th', (cl || '').replace('edita', ''), k === 'mes' && anual ? 'Ano' : k === 'n' && anual ? 'Parcelas' : titulo(k, nome)); h.scope = 'col'; r.append(h); }); return r; })());
+    // Reaproveita as linhas: quem está digitando não perde o campo.
+    const b = t.tBodies[0], modo = anual ? 'ano' : 'mes'; if (b.dataset.modo !== modo) { b.replaceChildren(); b.dataset.modo = modo; }
+    while (b.rows.length > l.length) b.lastElementChild.remove();
+    while (b.rows.length < l.length) {
+      const r = cria('tr'); r.celulas = COLUNAS.map(([k, , cl, m], i) => { const c = cria(i ? 'td' : 'th', anual ? (cl || '').replace('edita', '') : cl); if (!i) c.scope = 'row'; if (m && !anual) { const e = cria('input'); e.dataset.col = k; e.dataset.m = m; e.inputMode = 'decimal'; e.autocomplete = 'off'; c.append(e); } r.append(c); return c; }); b.append(r);
+    }
+    const planosEm = S.simulado;
+    l.forEach((x, i) => {
+      const r = b.rows[i], paga = x.k <= S.kHoje;
+      r.className = anual ? '' : (paga ? 'paga' : 'plano') + (x.k === S.kHoje && x.k ? ' hoje' : '');
+      COLUNAS.forEach(([k, nome, , m], j) => {
+        const c = r.celulas[j], v = x[k], vazio = !v || Math.abs(v) < 0.005;
+        if (m && !anual) {
+          const e = c.firstChild; e.dataset.mes = x.mes; if (e === document.activeElement) return;
+          e.value = k === 'extra' && vazio ? '' : k === 'corrPct' ? num(v, Math.abs(v * 100 - Math.round(v * 100)) < 1e-9 ? 2 : 4) : texto(v);
+          const g = k === 'extra' && !vazio ? doMes(x.mes) : null, varios = g && g.feitas.length + g.unicos.length > 1;
+          e.readOnly = x.k === 0 || !!varios; e.title = varios ? 'Mais de um lançamento no mês. Edite na aba Amortizações.' : ''; e.setAttribute('aria-label', `${titulo(k, nome)}, ${mesAno(x.mes)}`);
+        } else c.textContent = k === 'mes' ? (anual ? String(x.ano) : mesAno(v)) : k === 'n' ? String(v) : k === 'corrPct' ? '' : k === 'anterior' || k === 'saldo' ? brl(v) : vazio ? '–' : brl(v);
+      });
+    });
+    const f = cria('tr'); COLUNAS.forEach(([k, , cl], i) => { f.append(cria(i ? 'td' : 'th', (cl || '').replace('edita', ''), !i ? 'Total' : ['correcao', 'juros', 'amort', 'seguro', 'parcela', 'extra'].includes(k) ? brl(l.reduce((s, x) => s + x[k], 0)) : '')); });
+    t.tFoot.replaceChildren(f);
+  }
+  $('tabela').addEventListener('input', ev => {
+    const e = ev.target, k = e.dataset.col; if (!k) return; const mes = +e.dataset.mes, chave = paraMes(mes), v = e.value;
+    if (EDITA[k]) { if (v === '') delete rascunho[EDITA[k]][chave]; else rascunho[EDITA[k]][chave] = v; pedir(); return; }
+    const g = doMes(mes);
+    if (!ehSim(rascunho) && mes <= S.base + S.kHoje) { if (g.feitas[0]) g.feitas[0].valor = v; else if (v) rascunho.feitas.push({ data: noDia(mes), valor: v, modo: rascunho.modo, origem: 'proprio' }); }
+    else {
+      g.repetem.forEach(x => { if (!x.pula.includes(chave)) x.pula.push(chave); }); // o valor digitado substitui o recorrente neste mês
+      if (g.unicos[0]) g.unicos[0].valor = v; else if (v) rascunho.planos.push({ valor: v, freq: 'uma', ini: chave, fim: '', modo: rascunho.modo, origem: 'proprio', pula: [] });
+    }
+    pedir();
+  });
+  $('tabela').addEventListener('change', ev => { // campo apagado: some o lançamento daquele mês
+    if (ev.target.dataset.col !== 'extra' || N(ev.target.value) > 0) return;
+    const g = doMes(+ev.target.dataset.mes), fora = new Set([...g.feitas, ...g.unicos].filter(x => !(N(x.valor) > 0)));
+    rascunho.feitas = rascunho.feitas.filter(x => !fora.has(x)); rascunho.planos = rascunho.planos.filter(x => !fora.has(x)); pedir();
+  });
+  $('tabela').addEventListener('keydown', ev => { // Enter e setas andam na coluna, como em planilha
+    const p = { Enter: 1, ArrowDown: 1, ArrowUp: -1 }[ev.key], e = ev.target; if (!p || !e.dataset.col) return; ev.preventDefault();
+    const r = p > 0 ? e.closest('tr').nextElementSibling : e.closest('tr').previousElementSibling; r?.querySelector(`[data-col=${e.dataset.col}]`)?.select();
+  });
+  $('tabela').addEventListener('focusin', ev => { if (ev.target.dataset.col && !ev.target.readOnly) ev.target.select(); });
+  document.querySelectorAll('[name=visao], #ver-pagas').forEach(r => r.addEventListener('change', () => { if (S) tabela(); }));
+
+  // ---------- saída ----------
+  $('excel').addEventListener('click', () => {
+    if (!S) return; const T = v => ({ v, t: 'titulo' }), { vs, l } = linhasQuadro(), temCorr = !$('tabela').classList.contains('sem-corr') || rascunho.indice !== 'nenhum';
+    const cols = COLUNAS.filter(([k, , c = '']) => S.consorcio ? !c.includes('fin') : k !== 'anterior').filter(([, , c = '']) => temCorr || !c.includes('corr')), ps = dadosParcelas(), somam = ['correcao', 'juros', 'amort', 'seguro', 'parcela', 'extra'];
+    const lanc = [...(ehSim(rascunho) ? [] : rascunho.feitas.filter(x => !erroFeita(rascunho, x)).map(x => ['Feita', { v: x.data, t: 'data' }, 'Uma vez', x])), ...rascunho.planos.filter(x => !erroPlano(x)).map(x => ['Simulada', { v: deMes(x.ini), t: 'mes' }, { uma: 'Uma vez', mes: 'Todo mês', ano: 'Todo ano', bienal: 'A cada 2 anos' }[x.freq], x])];
+    const blob = planilha([
+      { nome: 'Resumo', larguras: [46, 20, 20, 20], linhas: [[T($('c-nome').textContent), ...vs.map(v => T(v[0]))], ...l.map(x => [x.forte ? T(x.nome) : x.nome, ...x.v.map(v => typeof v === 'number' ? { v, t: x.forte ? 'total' : 'dinheiro' } : /^\d+$/.test(v) ? { v: +v, t: 'int' } : v)])] },
+      { nome: 'Parcelas', larguras: cols.map(c => c[0] === 'n' ? 6 : 18), linhas: [cols.map(([k, t]) => T(titulo(k, t))), ...ps.map(x => cols.map(([k]) => ({ v: x[k], t: k === 'mes' ? 'mes' : k === 'n' ? 'int' : k === 'corrPct' ? 'pct' : 'dinheiro' }))), cols.map(([k], i) => !i ? T('Total') : somam.includes(k) ? { v: ps.reduce((s, x) => s + x[k], 0), t: 'total' } : null)] },
+      { nome: 'Amortizações', larguras: [14, 14, 16, 18, 20, 22], linhas: [['Situação', 'Data', 'Frequência', 'Valor', 'Reduz', ...(S.consorcio ? ['Pago com'] : [])].map(T), ...lanc.map(([a, b, c, x]) => [a, b, c, N(x.valor), x.modo === 'prazo' ? 'o prazo' : 'a parcela', ...(S.consorcio ? [x.origem === 'carta' ? 'a carta' : 'recurso próprio'] : [])])] }
+    ]);
+    const a = cria('a'); a.href = URL.createObjectURL(blob);
+    a.download = ($('c-nome').textContent.normalize('NFD').replace(/[^\w ]/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'amortizacao') + '.xlsx';
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  let antesDeImprimir = null;
+  addEventListener('beforeprint', () => { if (!S) return; antesDeImprimir = [aba, $('ver-pagas').checked]; $('ver-pagas').checked = true; $('p-geral').hidden = $('p-parcelas').hidden = false; quadro(); sistemas(); grafico(); tabela(); });
+  addEventListener('afterprint', () => { if (!antesDeImprimir) return; $('ver-pagas').checked = antesDeImprimir[1]; mostrarAba(antesDeImprimir[0]); antesDeImprimir = null; });
+  $('imprimir').addEventListener('click', () => print());
+
+  // ---------- salvar ----------
+  let salvando = false, some = 0, valeAte = ''; // valeAte: 'sair' da tela ou a próxima 'edicao'; vazio, só o tempo encerra
+  function barra() {
+    const b = $('barra'), ver = mudou() && !exemplo;
+    b.classList.toggle('visivel', ver); b.inert = !ver; document.body.classList.toggle('com-barra', ver);
+    if (ver && valeAte === 'edicao') calar(); // desfazer agora apagaria o que acabou de ser digitado
+    if (!salvando) $('barra-texto').textContent = 'Alterações não salvas';
+    $('salvar').disabled = salvando; $('descartar').disabled = salvando;
+  }
+  function recado(t, desfazer, ate = '') {
+    valeAte = ate;
+    const r = $('recado'), b = r.querySelector('button'); r.querySelector('span').textContent = t; b.hidden = !desfazer;
+    b.onclick = () => { calar(); desfazer(); }; r.inert = false; r.classList.add('visivel'); clearTimeout(some); some = setTimeout(calar, desfazer ? 8000 : 4000);
+  }
+  function calar() { clearTimeout(some); valeAte = ''; $('recado').classList.remove('visivel'); $('recado').inert = true; }
+  $('salvar').addEventListener('click', async () => {
+    if (salvando) return;
+    const novo = aberto === 'novo' || aberto === 'simular', chave = aberto, id = novo ? crypto.randomUUID() : aberto, d = structuredClone(rascunho), foto = JSON.stringify(d);
+    if (!d.nome.trim()) d.nome = TIPOS[d.tipo];
+    salvando = true; $('barra-texto').textContent = 'Salvando…'; barra();
+    try {
+      await Dados.gravar({ id, dados: d });
+      const i = contratos.findIndex(r => r.id === id); if (i < 0) contratos.push({ id, dados: d }); else contratos[i] = { id, dados: d };
+      salvando = false; pendentes.delete(chave);
+      if (aberto === chave) { // o usuário pode ter saído ou digitado mais enquanto salvava
+        const mexeu = JSON.stringify(rascunho) !== foto;
+        original = JSON.stringify(d);
+        if (!mexeu) { rascunho.nome = d.nome; $('nome').value = d.nome; }
+        if (novo) { aberto = id; history.replaceState(null, '', '#/c/' + id); acoes(); }
+        desenhar();
+      } else desenharLista();
+      recado('Salvo.');
+    } catch (e) {
+      console.error('Falha ao salvar:', e.message); salvando = false; barra();
+      if (mudou()) $('barra-texto').textContent = 'Não foi possível salvar. Tente de novo.'; else recado('Não foi possível salvar.');
+    }
+  });
+  $('descartar').addEventListener('click', () => {
+    const d = rascunho; pendentes.delete(aberto); rascunho = JSON.parse(original); preencher(); desenhar();
+    recado('Alterações descartadas.', () => { rascunho = d; preencher(); desenhar(); }, 'edicao');
+  });
+  $('excluir').addEventListener('click', async ev => {
+    const i = contratos.findIndex(r => r.id === aberto), r = contratos[i]; if (!r) return;
+    ev.target.disabled = true;
+    try { if (!exemplo) await Dados.apagar(r.id); } catch (e) { console.error('Falha ao excluir:', e.message); recado('Não foi possível excluir. O contrato continua salvo.'); return; } finally { ev.target.disabled = false; }
+    contratos.splice(i, 1); pendentes.delete(r.id); rascunho = null; location.hash = '#/';
+    recado(`“${r.dados.nome}” excluído.`, async () => {
+      try { if (!exemplo) await Dados.gravar(r); contratos.splice(i, 0, r); desenharLista(); } catch (e) { console.error('Falha ao desfazer:', e.message); recado('Não foi possível desfazer.'); }
+    });
+  });
+  $('duplicar').addEventListener('click', () => {
+    const d = structuredClone(rascunho), chave = d.situacao === 'simulacao' ? 'simular' : 'novo';
+    d.nome = (d.nome || TIPOS[d.tipo]).slice(0, 52) + ' (cópia)'; pendentes.set(chave, d); location.hash = '#/' + (chave === 'novo' ? 'novo' : 'simular');
+  });
+
+  // ---------- campos ----------
+  $('form').addEventListener('submit', ev => ev.preventDefault());
+  $('v-contrato').addEventListener('input', ev => {
+    const t = ev.target, k = t.id;
+    if (t.name === 'sistema') rascunho.sistema = t.value; else if (CAMPOS.includes(k)) rascunho[k] = t.value; else return;
+    if (k === 'tipo') { // cada tipo tem um padrão de mercado; dá para mudar depois
+      rascunho.sistema = t.value === 'imovel' ? 'sac' : 'price';
+      rascunho.indice = { imovel: 'tr', consorcio: 'incc' }[t.value] || 'nenhum';
+      document.querySelector(`[name=sistema][value=${rascunho.sistema}]`).checked = true; $('indice').value = rascunho.indice;
+    }
+    if (k === 'tipo' || k === 'indice') { rascunho.indicePct = IX[rascunho.indice] == null ? '' : texto(IX[rascunho.indice]); $('indicePct').value = rascunho.indicePct; }
+    pedir();
+  });
+  const guardarRende = () => { try { localStorage.setItem('amortizacao:rende', JSON.stringify(rende)); } catch { /* segue sem lembrar */ } pedir(); };
+  $('pct').addEventListener('input', ev => { rende.pct = ev.target.value; guardarRende(); });
+  $('cdi').addEventListener('input', ev => { rende.cdi = ev.target.value; guardarRende(); });
+  $('isento').addEventListener('change', ev => { rende.isento = ev.target.checked; guardarRende(); });
+  $('limpar-excecoes').addEventListener('click', () => { const a = rascunho.seguros, b = rascunho.correcoes; rascunho.seguros = {}; rascunho.correcoes = {}; pedir(); recado('Valores voltaram ao padrão.', () => { rascunho.seguros = a; rascunho.correcoes = b; pedir(); }, 'sair'); });
+  const adiciona = (tipo, x) => { rascunho[tipo + 's'].push(x); const e = linhaLanc(tipo, x); $(tipo + 's').append(e); pedir(); e.querySelector(tipo === 'feita' ? '[data-c=data]' : '[data-c=valor]').focus(); };
+  $('nova-feita').addEventListener('click', () => adiciona('feita', { data: '', valor: '', modo: 'prazo', origem: 'proprio' }));
+  $('novo-plano').addEventListener('click', () => adiciona('plano', { valor: '', freq: 'uma', ini: paraMes(S.base + S.kHoje + 1), fim: '', modo: 'prazo', origem: 'proprio', pula: [] }));
+
+  // ---------- navegação ----------
+  function acoes() { $('duplicar').hidden = $('excluir').hidden = aberto === 'novo' || aberto === 'simular'; }
+  function abrir(chave) {
+    const novo = chave === 'novo' || chave === 'simular'; let base;
+    if (novo) base = limpa({ situacao: chave === 'novo' ? 'andamento' : 'simulacao', inicio: chave === 'novo' ? '' : hoje().slice(0, 7), indicePct: texto(IX.tr) });
+    else { const r = contratos.find(x => x.id === chave); if (!r) { location.replace('#/'); return; } base = r.dados; }
+    aberto = chave; original = JSON.stringify(base); rascunho = pendentes.get(chave) || structuredClone(base); // nunca o mesmo objeto da lista
+    $('f-titulo').textContent = ehSim(base) ? 'Dados da simulação' : 'Dados do contrato'; $('ver-pagas').checked = false;
+    acoes(); preencher(); $('v-lista').hidden = true; $('v-contrato').hidden = false;
+    mostrarAba(novo || !analisar(rascunho).s ? 'contrato' : 'geral'); scrollTo(0, 0);
+    if (novo && !pendentes.has(chave) && matchMedia('(pointer: fine)').matches) $('nome').focus();
+  }
+  function rota() {
+    if (desenharLista.estado !== 'pronto') return;
+    if (rascunho && aberto) { if (mudou() && !exemplo) pendentes.set(aberto, rascunho); else pendentes.delete(aberto); }
+    rascunho = null; S = null;
+    if (valeAte) calar();
+    const h = location.hash, c = h.match(/^#\/c\/(.+)$/);
+    if (h === '#/novo' || h === '#/simular') { if (exemplo) sairExemplo(); return abrir(h.slice(2)); }
+    if (c) return abrir(decodeURIComponent(c[1]));
+    aberto = null; barra(); $('v-contrato').hidden = true; $('v-lista').hidden = false; desenharLista(); scrollTo(0, 0);
+  }
+  addEventListener('hashchange', rota);
+  addEventListener('beforeunload', ev => { if (!exemplo && (mudou() || pendentes.size)) ev.preventDefault(); });
+  let reais = [];
+  function sairExemplo() { calar(); exemplo = false; contratos = reais; desenharLista(); }
+  $('sair-exemplo').addEventListener('click', sairExemplo);
+  $('ver-exemplo').addEventListener('click', () => { reais = contratos; exemplo = true; contratos = exemplos(); desenharLista(); });
+
+  async function carregar() {
+    desenharLista('carregando');
+    try { contratos = (await Dados.listar()).map(r => ({ id: r.id, dados: limpa(r.dados) })); desenharLista('pronto'); rota(); }
+    catch (e) { console.error('Falha ao carregar:', e.message); desenharLista('erro'); }
+  }
+  $('tentar').addEventListener('click', carregar);
+  if (!CONFIG.MOCK_BRIDGE) getSupabaseClient()?.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') { contratos = []; rascunho = null; pendentes.clear(); location.href = CONFIG.PORTAL_URL; } });
+  carregar();
+  Dados.buscarIndices().then(() => { if (rascunho) pedir(); else desenharLista(); });
+})();

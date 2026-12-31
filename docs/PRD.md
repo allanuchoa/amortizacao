@@ -1,0 +1,35 @@
+# PRD - Amortização
+
+## 1. O que a ferramenta faz
+Mostra a situação de cada contrato e o efeito de cada amortização. Mostra números e deixa os campos editáveis; não recomenda nem dá veredito. A decisão é do usuário.
+
+## 2. Uso
+Uso próprio. Os contratos são cadastrados uma vez e consultados de tempos em tempos. Ao abrir, as parcelas vencidas são consideradas pagas e o saldo é calculado para hoje. Nada é gravado sem clicar em Salvar.
+
+## 3. Entradas
+- **Contrato:** valor, número de parcelas, mês da 1ª, vencimento, Price ou SAC, taxa (ao ano ou ao mês) ou parcela, seguros e tarifas, índice de correção.
+- **Consórcio:** crédito, administração, fundo de reserva e seguro (por ano ou no total), reajuste e em que parcela ele começa, contemplação. Sem a taxa de administração, ela é calculada pela parcela.
+- **Já feitas:** data, valor, se reduziu prazo ou parcela e, no consórcio, se saiu da carta. Não aceita data futura.
+- **Simuladas:** uma vez, todo mês, todo ano ou a cada dois anos. Um plano com mês vencido só conta depois de "Já fiz".
+- **Extrato (opcional):** saldo e parcelas restantes informados pelo banco. A conta segue a partir dele, e a diferença aparece no quadro.
+- **Tabela de parcelas:** o valor digitado num mês pago vira amortização feita; num mês futuro, simulada, e substitui a recorrente daquele mês.
+
+## 4. Quitação
+Os dois caminhos partem do mesmo dinheiro e terminam na data final do contrato.
+- **Pagar antes:** cada parcela que deixa de existir é aplicada.
+- **Aplicar:** o dinheiro rende, e as parcelas continuam sendo pagas com a renda do mês.
+
+O rendimento é um percentual do CDI, já descontado o IR regressivo, salvo se marcado como isento.
+
+## 5. Limites conhecidos
+- CDI, TR, IPCA e INCC futuros são projeções: o valor atual repetido até o fim. A correção também é repetida no passado; o extrato ou a edição mês a mês corrige.
+- Ao reduzir o prazo, a parcela é mantida e os meses são arredondados. O banco pode recalcular de outro jeito; o extrato acerta a diferença.
+- Juros dos dias entre a última parcela e hoje não entram.
+- Consórcio não contemplado: quitar não libera o crédito. A venda da carta contemplada não é calculada.
+- Não considera multa, atraso nem troca de taxa no meio do contrato.
+
+## 6. Fontes
+Banco Central, séries SGS 4389 (CDI), 226 (TR), 195 (poupança), 433 (IPCA) e 192 (INCC). Sem resposta, vale o último número gravado em `dados.js`, e a tela informa a data do CDI.
+
+## 7. Fora desta versão
+Histórico de taxas dos bancos, artigos e comparação entre dois contratos salvos.

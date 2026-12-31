@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#101010">
+  <meta name="color-scheme" content="dark">
+  <title>Amortização - Allan Workbench</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Roboto+Mono&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body style="display: none;">
+  <main class="pagina">
+
+    <!-- Lista -->
+    <section class="vista" id="v-lista">
+      <header class="topo">
+        <h1>Amortização</h1>
+        <div class="acoes" id="acoes-lista" hidden>
+          <a class="btn btn-secondary" href="#/simular">Simular financiamento</a>
+          <a class="btn btn-primary" href="#/novo">Adicionar contrato</a>
+        </div>
+      </header>
+      <p class="aviso-exemplo" id="faixa-exemplo" hidden>Estes contratos são fictícios. <button type="button" class="btn-texto" id="sair-exemplo">Usar meus contratos</button></p>
+
+      <div id="e-carregando" class="grade" aria-label="Carregando contratos"><div class="card osso"></div><div class="card osso"></div></div>
+      <div id="e-erro" class="card vazio" hidden>
+        <h2>Não foi possível carregar seus contratos.</h2>
+        <p>Eles continuam salvos. Verifique a conexão e tente de novo.</p>
+        <button type="button" class="btn btn-primary" id="tentar">Tentar novamente</button>
+      </div>
+      <div id="e-vazio" class="card vazio" hidden>
+        <h2>Nenhum contrato ainda.</h2>
+        <p>Cadastre um financiamento, empréstimo ou consórcio com as amortizações que você já fez. Depois, simule as próximas.</p>
+        <div class="acoes">
+          <a class="btn btn-primary" href="#/novo">Adicionar contrato</a>
+          <a class="btn btn-secondary" href="#/simular">Simular financiamento</a>
+          <button type="button" class="btn-texto" id="ver-exemplo">Ver com exemplos</button>
+        </div>
+      </div>
+      <div id="e-lista" hidden>
+        <dl class="faixa" id="resumo"></dl>
+        <div class="grade" id="contratos"></div>
+        <h2 class="secao" id="t-simulacoes">Simulações</h2>
+        <div class="grade" id="simulacoes"></div>
+      </div>
+    </section>
+
+    <!-- Um contrato -->
+    <section class="vista" id="v-contrato" hidden>
+      <header class="topo">
+        <div class="titulo"><a class="voltar" href="#/">← Contratos</a><h1 id="c-nome"></h1></div>
+        <div class="acoes" id="c-acoes">
+          <button type="button" class="btn btn-secondary" id="excel">Excel</button>
+          <button type="button" class="btn btn-secondary" id="imprimir">PDF</button>
+          <button type="button" class="btn btn-secondary" id="duplicar">Duplicar</button>
+          <button type="button" class="btn btn-secondary perigo" id="excluir">Excluir</button>
+        </div>
+      </header>
+
+      <div class="fixo" id="fixo">
+        <dl class="faixa" id="faixa"></dl>
+        <div class="abas" role="tablist" id="abas">
+          <button type="button" role="tab" data-aba="geral" aria-controls="p-geral">Amortizações</button>
+          <button type="button" role="tab" data-aba="parcelas" aria-controls="p-parcelas">Parcelas</button>
+          <button type="button" role="tab" data-aba="quitacao" aria-controls="p-quitacao">Quitação</button>
+          <button type="button" role="tab" data-aba="contrato" aria-controls="p-contrato">Contrato</button>
+        </div>
+      </div>
+      <p class="card pendencia" id="pendencia" role="status" hidden></p>
+
+      <div class="painel" id="p-geral" role="tabpanel" aria-label="Amortizações">
+        <div class="lado">
+          <div class="pilha">
+            <div id="vaga-geral">
+              <section class="so-andamento card" id="k-feitas">
+                <div class="linha"><h2 id="h-feitas">Amortizações já feitas</h2><button type="button" class="btn btn-secondary" id="nova-feita">Adicionar</button></div>
+                <p class="dica" id="t-feitas"></p>
+                <div id="feitas"></div>
+              </section>
+            </div>
+            <section class="card simula">
+              <div class="linha"><h2 id="h-planos">Amortizações simuladas</h2><button type="button" class="btn btn-primary" id="novo-plano">Simular</button></div>
+              <p class="dica" id="t-planos"></p>
+              <div id="planos"></div>
+            </section>
+          </div>
+          <section class="card">
+            <h2>Quadro resumo</h2>
+            <p class="dica" id="n-quadro"></p>
+            <div class="rolagem"><table id="quadro" class="quadro"></table></div>
+          </section>
+        </div>
+        <section class="card">
+          <figure id="grafico">
+            <figcaption class="linha"><h2>Saldo devedor</h2><span class="chaves" id="chaves"></span></figcaption>
+            <div class="palco" id="palco" tabindex="0" role="img"><svg aria-hidden="true"></svg><div class="balao" id="balao" hidden></div></div>
+          </figure>
+        </section>
+        <section class="card" id="k-sistemas"><h2 id="t-sistemas"></h2>
+          <div class="campo so-consorcio" id="b-cet"><label for="cet">Custo do financiamento (CET)</label><div class="caixa"><input id="cet" data-m="pct" inputmode="decimal" autocomplete="off"><span>% ao mês</span></div></div>
+          <div class="rolagem"><table id="s-tabela" class="quadro"></table></div>
+          <p class="dica" id="s-nota"></p>
+        </section>
+      </div>
+
+      <div class="painel" id="p-parcelas" role="tabpanel" aria-label="Parcelas">
+        <div class="ferramentas">
+          <div class="segmentos dois" role="radiogroup" aria-label="Agrupar por"><label><input type="radio" name="visao" value="mes" checked><span>Mensal</span></label><label><input type="radio" name="visao" value="ano"><span>Anual</span></label></div>
+          <label class="liga" id="l-pagas"><input type="checkbox" id="ver-pagas"><span></span></label>
+          <label class="liga so-mensal"><span>Amortização digitada aqui</span><span class="caixa"><select id="modo"><option value="prazo">reduz o prazo</option><option value="parcela">reduz a parcela</option></select></span></label>
+        </div>
+        <p class="dica so-mensal" id="n-tabela"></p>
+        <div class="rolagem larga"><table id="tabela" class="parcelas"><thead></thead><tbody></tbody><tfoot></tfoot></table></div>
+      </div>
+
+      <div class="painel" id="p-quitacao" role="tabpanel" aria-label="Quitação">
+        <div class="lado">
+          <section class="card">
+            <h2>Premissas</h2>
+            <div class="campo"><label for="quitacao">Valor para quitar, segundo o banco</label><div class="caixa"><span>R$</span><input id="quitacao" data-m="dinheiro" inputmode="decimal" autocomplete="off"></div><p class="dica" id="q-dica"></p></div>
+            <div class="dupla">
+              <div class="campo"><label for="cdi">CDI ao ano</label><div class="caixa"><input id="cdi" data-m="pct" inputmode="decimal" autocomplete="off"><span>%</span></div></div>
+              <div class="campo"><label for="pct">Minha aplicação rende</label><div class="caixa"><input id="pct" data-m="pct" inputmode="decimal" autocomplete="off"><span>% do CDI</span></div></div>
+            </div>
+            <p class="dica" id="cdi-dica"></p>
+            <label class="liga"><input type="checkbox" id="isento"><span>Aplicação sem Imposto de Renda (LCI, LCA)</span></label>
+          </section>
+          <section class="card"><h2>Pagar antes ou aplicar</h2><div class="rolagem"><table id="q-tabela" class="quadro"></table></div><ul class="notas" id="q-notas"></ul></section>
+        </div>
+      </div>
+
+      <div class="painel" id="p-contrato" role="tabpanel" aria-label="Contrato">
+        <form id="form" novalidate>
+          <div class="lado">
+            <div class="pilha">
+            <section class="card">
+              <h2 id="f-titulo">Dados do contrato</h2>
+              <div class="dupla">
+                <div class="campo"><label for="nome">Nome</label><div class="caixa"><input id="nome" maxlength="60" autocomplete="off"></div></div>
+                <div class="campo"><label for="tipo">Tipo</label><div class="caixa"><select id="tipo"><option value="imovel">Imobiliário</option><option value="veiculo">Veículo</option><option value="cdc">CDC ou empréstimo</option><option value="consorcio">Consórcio</option><option value="outro">Outro</option></select></div></div>
+              </div>
+              <div class="dupla">
+                <div class="campo"><label for="valor" id="l-valor">Valor financiado</label><div class="caixa"><span>R$</span><input id="valor" data-m="dinheiro" inputmode="decimal" autocomplete="off"></div></div>
+                <div class="campo"><label for="total">Número de parcelas</label><div class="caixa"><input id="total" data-m="inteiro" inputmode="numeric" autocomplete="off"></div></div>
+                <div class="campo"><label for="inicio">Mês da 1ª parcela</label><div class="caixa"><input id="inicio" type="month"></div></div>
+                <div class="campo"><label for="dia">Dia do vencimento</label><div class="caixa"><input id="dia" data-m="inteiro" inputmode="numeric" autocomplete="off"></div></div>
+              </div>
+              <div class="segmentos dois so-juros" role="radiogroup" aria-label="Sistema de amortização">
+                <label><input type="radio" name="sistema" value="price"><span>Price: parcela fixa</span></label>
+                <label><input type="radio" name="sistema" value="sac"><span>SAC: parcela cai</span></label>
+              </div>
+            </section>
+            <section class="card">
+              <h2>Taxas e seguros</h2>
+              <div class="dupla">
+                <div class="campo so-juros"><label for="taxa">Taxa de juros</label><div class="caixa"><input id="taxa" data-m="pct" inputmode="decimal" autocomplete="off"><span>%</span><select id="taxaTipo" aria-label="Período da taxa"><option value="ano">ao ano</option><option value="mes">ao mês</option></select></div><p class="dica" id="d-taxa"></p></div>
+                <div class="campo so-juros"><label for="parcela">1ª parcela, se não souber a taxa</label><div class="caixa"><span>R$</span><input id="parcela" data-m="dinheiro" inputmode="decimal" autocomplete="off"></div><p class="dica" id="d-parcela"></p></div>
+                <div class="campo so-consorcio"><label for="adm">Administração</label><div class="caixa"><input id="adm" data-m="pct" inputmode="decimal" autocomplete="off"><span>%</span><select id="base" aria-label="Como as taxas estão informadas"><option value="ano">ao ano</option><option value="total">no total</option></select></div><p class="dica" id="d-adm"></p></div>
+                <div class="campo so-consorcio"><label for="parcelaC">Parcela, se não souber a taxa</label><div class="caixa"><span>R$</span><input id="parcelaC" data-m="dinheiro" inputmode="decimal" autocomplete="off"></div></div>
+                <div class="campo so-consorcio"><label for="fundo">Fundo de reserva</label><div class="caixa"><input id="fundo" data-m="pct" inputmode="decimal" autocomplete="off"><span>%</span></div></div>
+                <div class="campo so-consorcio"><label for="segC">Seguro</label><div class="caixa"><input id="segC" data-m="pct" inputmode="decimal" autocomplete="off"><span>%</span></div></div>
+                <div class="campo so-juros"><label for="seguro">Seguros e tarifas por mês</label><div class="caixa"><span>R$</span><input id="seguro" data-m="dinheiro" inputmode="decimal" autocomplete="off"></div></div>
+                <div class="campo"><label for="indice" id="l-indice">Correção</label><div class="caixa"><select id="indice"><option value="nenhum">Nenhuma</option><option value="tr">TR</option><option value="ipca">IPCA</option><option value="poupanca">Poupança</option><option value="incc">INCC</option><option value="outro">Outra</option></select></div></div>
+                <div class="campo" id="b-indicePct"><label for="indicePct">Correção ao ano</label><div class="caixa"><input id="indicePct" data-m="pct" inputmode="decimal" autocomplete="off"><span>%</span></div></div>
+                <div class="campo so-consorcio"><label for="reajusteEm">1º reajuste na parcela nº</label><div class="caixa"><input id="reajusteEm" data-m="inteiro" inputmode="numeric" autocomplete="off"></div></div>
+                <div class="campo so-consorcio"><label for="contemplacao">Mês da contemplação</label><div class="caixa"><input id="contemplacao" type="month"></div></div>
+              </div>
+              <p class="dica" id="d-indice"></p>
+              <p class="dica" id="d-excecoes" hidden><span></span> <button type="button" class="btn-texto" id="limpar-excecoes">Voltar ao padrão</button></p>
+            </section>
+            </div>
+            <div class="pilha">
+            <div id="vaga-contrato"></div>
+            <section class="card so-andamento">
+              <h2>Acertar pelo extrato <span class="opcional">opcional</span></h2>
+              <p class="dica">Se o saldo do banco for diferente do calculado, informe aqui. A conta segue a partir dele.</p>
+              <div class="dupla">
+                <div class="campo"><label for="exSaldo">Saldo devedor</label><div class="caixa"><span>R$</span><input id="exSaldo" data-m="dinheiro" inputmode="decimal" autocomplete="off"></div></div>
+                <div class="campo"><label for="exEm">Data do extrato</label><div class="caixa"><input id="exEm" type="date"></div></div>
+                <div class="campo"><label for="exRestam">Parcelas restantes</label><div class="caixa"><input id="exRestam" data-m="inteiro" inputmode="numeric" autocomplete="off"></div></div>
+              </div>
+              <p class="dica" id="d-extrato"></p>
+            </section>
+            </div>
+          </div>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <div class="barra-salvar" id="barra" inert>
+    <span id="barra-texto">Alterações não salvas</span>
+    <button type="button" class="btn btn-secondary" id="descartar">Descartar</button>
+    <button type="button" class="btn btn-primary" id="salvar">Salvar</button>
+  </div>
+  <div class="recado" id="recado" role="status" inert><span></span><button type="button" class="btn-texto" hidden>Desfazer</button></div>
+
+  <template id="m-feita">
+    <div class="lanc">
+      <div class="campo"><label>Data</label><div class="caixa"><input data-c="data" type="date"></div></div>
+      <div class="campo"><label>Valor</label><div class="caixa"><span>R$</span><input data-c="valor" data-m="dinheiro" inputmode="decimal" autocomplete="off"></div></div>
+      <div class="campo"><label>Reduziu</label><div class="caixa"><select data-c="modo"><option value="prazo">o prazo</option><option value="parcela">a parcela</option></select></div></div>
+      <div class="campo so-consorcio"><label>Pago com</label><div class="caixa"><select data-c="origem"><option value="proprio">recurso próprio</option><option value="carta">a carta (embutido)</option></select></div></div>
+      <button type="button" class="btn-texto" data-c="tirar">Remover</button>
+      <p class="dica" data-c="nota"></p>
+    </div>
+  </template>
+  <template id="m-plano">
+    <div class="lanc">
+      <div class="campo"><label>Valor</label><div class="caixa"><span>R$</span><input data-c="valor" data-m="dinheiro" inputmode="decimal" autocomplete="off"></div></div>
+      <div class="campo"><label>Quando</label><div class="caixa"><select data-c="freq"><option value="uma">Uma vez</option><option value="mes">Todo mês</option><option value="ano">Todo ano</option><option value="bienal">A cada 2 anos</option></select></div></div>
+      <div class="campo"><label>Reduz</label><div class="caixa"><select data-c="modo"><option value="prazo">o prazo</option><option value="parcela">a parcela</option></select></div></div>
+      <div class="campo"><label data-r="ini">A partir de</label><div class="caixa"><input data-c="ini" type="month"></div></div>
+      <div class="campo" data-r="fim"><label>Até (opcional)</label><div class="caixa"><input data-c="fim" type="month"></div></div>
+      <div class="campo so-consorcio"><label>Pago com</label><div class="caixa"><select data-c="origem"><option value="proprio">recurso próprio</option><option value="carta">a carta (embutido)</option></select></div></div>
+      <div class="acoes"><button type="button" class="btn-texto" data-c="fiz">Já fiz</button><button type="button" class="btn-texto" data-c="restaurar">Voltar meses alterados</button><button type="button" class="btn-texto" data-c="tirar">Remover</button></div>
+      <p class="dica" data-c="nota"></p>
+    </div>
+  </template>
+
+  <script src="config.js"></script>
+  <script src="supabase.js"></script>
+  <script>
+    (function () {
+      if (CONFIG.MOCK_BRIDGE) { document.body.style.display = ''; return; }
+      const s = document.createElement('script');
+      s.src = `${CONFIG.PORTAL_URL}assets/js/workbench-bridge.js`;
+      s.defer = true;
+      document.head.appendChild(s);
+    })();
+  </script>
+  <script src="modelo.js"></script>
+  <script src="planilha.js"></script>
+  <script src="dados.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

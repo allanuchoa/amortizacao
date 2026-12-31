@@ -1,0 +1,6 @@
+# Mockups e arquivos só desta máquina
+prototipo*.html
+*.local.*
+.env*
+.claude/
+.codegraph/
