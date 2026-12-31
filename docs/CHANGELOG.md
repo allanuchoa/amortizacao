@@ -1,5 +1,19 @@
 # Changelog - Amortização
 
+## [0.3.0] - 2026-12-31
+### Adicionado
+- Taxas e seguros da contratação: somados à dívida, descontados do valor ou pagos à parte, com o custo efetivo no quadro. (Autor: Agente de IA Claude Opus 5.6)
+- Carência calculada pelas datas, com juros somados à dívida ou pagos todo mês. (Autor: Agente de IA Claude Opus 5.6)
+- Consórcio de veículo com reajuste pela FIPE, que aceita queda. (Autor: Agente de IA Claude Opus 5.6)
+- Valor da carta hoje e cada reajuste já aplicado, no consórcio. (Autor: Agente de IA Claude Opus 5.6)
+- Documentos anexados a cada contrato, em bucket privado do Supabase. (Autor: Agente de IA Claude Opus 5.6)
+### Alterado
+- Cadastro mais curto: duas datas no lugar de mês e dia; seguro mensal, correção e extrato ficam recolhidos. Contratos antigos são convertidos ao abrir. (Autor: Agente de IA Claude Opus 5.6)
+- Na Price, com parcela e taxa informadas, vale a parcela. (Autor: Agente de IA Claude Opus 5.6)
+### Corrigido
+- Campos numéricos marcados para o navegador não sugerir cartão de crédito. (Autor: Agente de IA Claude Opus 5.6)
+- Comparação entre Price e SAC mantém a mesma taxa quando ela vem da parcela. (Autor: Agente de IA Claude Opus 5.6)
+
 ## [0.2.0] - 2026-12-30
 ### Alterado
 - Tela refeita com uma rolagem só, abas e quadro resumo; a ferramenta mostra números e não recomenda. (Autor: Agente de IA Claude Opus 5.6)

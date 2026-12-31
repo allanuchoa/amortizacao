@@ -7,8 +7,11 @@ Mostra a situação de cada contrato e o efeito de cada amortização. Mostra n�
 Uso próprio. Os contratos são cadastrados uma vez e consultados de tempos em tempos. Ao abrir, as parcelas vencidas são consideradas pagas e o saldo é calculado para hoje. Nada é gravado sem clicar em Salvar.
 
 ## 3. Entradas
-- **Contrato:** valor, número de parcelas, mês da 1ª, vencimento, Price ou SAC, taxa (ao ano ou ao mês) ou parcela, seguros e tarifas, índice de correção.
-- **Consórcio:** crédito, administração, fundo de reserva e seguro (por ano ou no total), reajuste e em que parcela ele começa, contemplação. Sem a taxa de administração, ela é calculada pela parcela.
+- **Contrato:** valor sem taxas, quantidade de parcelas, datas da contratação e da 1ª parcela, Price ou SAC, parcela ou taxa, seguros mensais e índice de correção. Na Price, com parcela e taxa, vale a parcela.
+- **Taxas e seguros da contratação:** cada item foi somado à dívida, descontado do valor contratado ou pago à parte. Entram no custo efetivo.
+- **Carência:** sai das duas datas. Os juros foram somados à dívida ou pagos todo mês; neste caso, a quantidade de parcelas não inclui a carência.
+- **Documentos:** PDF, imagem, Word ou Excel, até 20 MB, depois de salvar o contrato. Excluir o contrato apaga os documentos.
+- **Consórcio:** crédito, administração, fundo de reserva e seguro (por ano ou no total), reajuste e em que parcela ele começa, contemplação. No de veículo, a variação da FIPE é informada à mão, porque muda por modelo. Sem a taxa de administração, ela é calculada pela parcela.
 - **Já feitas:** data, valor, se reduziu prazo ou parcela e, no consórcio, se saiu da carta. Não aceita data futura.
 - **Simuladas:** uma vez, todo mês, todo ano ou a cada dois anos. Um plano com mês vencido só conta depois de "Já fiz".
 - **Extrato (opcional):** saldo e parcelas restantes informados pelo banco. A conta segue a partir dele, e a diferença aparece no quadro.

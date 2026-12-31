@@ -6,6 +6,7 @@ As regras gerais (stack, SSO, estados de tela, SQL idempotente) são as do templ
 * Atue só nesta pasta.
 * **Repositório público.** Nunca escreva números reais de contratos, nomes, e-mails, caminhos locais ou chaves privadas. Os exemplos em `app.js` são fictícios.
 * Tabela `public.amortizacao_contratos`: uma linha por contrato, com os campos em `dados` como foram digitados. A RLS exige vínculo com a ferramenta **e** `user_id = auth.uid()`.
+* Documentos no bucket privado `amortizacao`, em `usuário/contrato/momento.nome` (nome em base64url). Só o dono lê, anexa e apaga; não há tabela de documentos.
 * Em produção, nenhum valor de contrato vai para o `localStorage`: todas as ferramentas do GitHub Pages dividem a mesma origem. Lá ficam só as premissas da aplicação (CDI, percentual e isenção).
 
 ## 2. Arquivos
@@ -21,7 +22,8 @@ As regras gerais (stack, SSO, estados de tela, SQL idempotente) são as do templ
 1. Taxa mensal composta. Correção antes dos juros. Valor extra depois da parcela.
 2. Reduzir o prazo preserva a próxima parcela e arredonda o número de meses.
 3. Consórcio: juro zero, saldo inicial = crédito + taxas, parcela = saldo ÷ restantes, reajuste a cada 12 parcelas a partir da informada (padrão 13ª). O prazo após o lance não é arredondado.
-4. Meses são inteiros: `ano * 12 + mês - 1`.
+4. Carência somada: a dívida cresce por meses fracionados até um mês antes da 1ª parcela. Carência paga: linhas só de juros antes da 1ª parcela, e a base da conta recua.
+5. Meses são inteiros: `ano * 12 + mês - 1`.
 
 ## 4. Regras de tela
 * O rascunho nunca divide objeto com a lista salva; senão "Descartar" deixa de funcionar.
@@ -30,6 +32,7 @@ As regras gerais (stack, SSO, estados de tela, SQL idempotente) são as do templ
 * Amortização feita e simulada nunca se misturam: `feitas` altera o saldo, `planos` só a coluna da simulação (verde).
 * Uma rolagem só na página. A tabela atualiza no lugar para não perder o campo em edição.
 * Campo numérico leva `data-m` (`dinheiro`, `pct` ou `inteiro`); o formato é aplicado em um único ponto do `app.js`.
+* Todo campo com `data-m` leva `autocomplete="transaction-amount"`: "off" não impede o Chrome de sugerir cartão. Evite rótulos como "número" e "vencimento".
 * Exportação em .xlsx, nunca CSV.
 
 ## 5. Mudanças

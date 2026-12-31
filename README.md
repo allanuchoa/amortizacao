@@ -7,6 +7,8 @@ Contratos em andamento, com as amortizações que já foram feitas e as que voc�
 - **Quadro resumo:** sem amortizar, atual e com a simulação.
 - **Parcelas:** tabela mês a mês editável (amortização, seguro e correção) e visão anual.
 - **Consórcio:** taxas, reajuste anual, lances (próprio e embutido), contemplação e comparação com financiamento.
+- **Contratação e carência:** taxas e seguros cobrados na contratação, carência e custo efetivo.
+- **Documentos:** arquivos anexados a cada contrato, com acesso só do dono.
 - **Quitação:** os números de pagar antes e de aplicar, lado a lado. A ferramenta não recomenda.
 - **Saída:** Excel (.xlsx) e PDF pela impressão do navegador.
 

@@ -83,6 +83,9 @@ perto(M.montar({ ...carta, parcela: 1000, consorcio: { ...regras, adm: null, fun
 const lance = { data: '2026-06-10', valor: 30000, prazo: true, embutido: false };
 const comLance = M.montar({ ...carta, feitas: [lance], consorcio: { ...regras, contemplacao: jan26 + 13 } }, hoje);
 perto(par(comLance.atual)[7], 1000, 0.001, 'lance no prazo mantém a parcela'); perto(comLance.credito, 106000, 0.001, 'carta reajustada na contemplação');
+const duas = M.montar({ ...carta, corrEm: { [jan26 + 24]: -5 } }, '2028-01-15');
+perto(duas.carta, 100000 * 1.06 * 0.95, 0.001, 'carta hoje, com o reajuste real de um ano'); assert.deepEqual(duas.reajustes.map(x => x.mes), [jan26 + 12, jan26 + 24]);
+assert.equal(M.montar(carta, '2026-12-30').carta, 100000, 'antes do 1º aniversário não muda');
 assert.equal(comLance.atual.meses, 90, '30 mil cortam 30 parcelas de mil');
 perto(comLance.atual.total, 120000 + comLance.atual.correcao, 0.01);
 const emb = M.montar({ ...carta, feitas: [{ ...lance, embutido: true }] }, hoje);
@@ -100,7 +103,25 @@ perto(M.quitar(b, b.saldo, livre).diferenca, quita - aplica, 0.01, 'confere mês
 const tudo = M.montar({ ...base, planos: [{ valor: 1e6, freq: 'uma', ini: jan26 + 11, prazo: true }] }, hoje);
 perto(M.adiantar(tudo, tx).diferenca, q.diferenca, 0.01, 'adiantar tudo hoje = quitar');
 
-// 8. Leitura de números.
+// 8. Taxas na contratação e carência (números fictícios).
+const ini = { ...base, valor: 100000, taxa: 2, total: 24, inicio: jan26 + 3, contratado: '2026-01-10' }; // 1ª parcela 3 meses depois
+const custos = [{ valor: 3000, como: 'somado' }, { valor: 1000, como: 'descontado' }, { valor: 500, como: 'parte' }];
+const cap = M.montar({ ...ini, carencia: 'somada', custos }, hoje);
+perto(cap.valor, 103000 * 1.02 ** 2, 0.001, 'taxa somada e dois meses de juros na dívida'); assert.equal(cap.liquido, 98500);
+perto(cap.original.total, 103000 + cap.jurosCarencia + cap.original.juros, 0.01); assert.equal(cap.original.meses, 24);
+const paga = M.montar({ ...ini, carencia: 'paga', custos: [custos[1]] }, hoje), lp = paga.original.linhas;
+assert.equal(paga.original.meses, 26); assert.equal(paga.base, jan26);
+perto(lp[0].parcela, 2000, 0.001, 'na carência paga só os juros'); perto(lp[1].saldo, 100000, 0.001); perto(lp[2].parcela, lp[25].parcela, 0.001);
+perto(M.cet(M.montar({ ...ini, carencia: 'paga' }, hoje), paga.original), 0.02, 1e-9, 'sem taxas, o custo efetivo é o juro');
+assert(M.cet(paga, paga.original) > 0.02 && M.cet(cap, cap.original) > 0.02, 'taxas encarecem');
+perto(M.resolver({ ...ini, carencia: 'somada', taxa: 9, parcela: cap.calculada, custos }).i, 0.02, 1e-9, 'na Price, a parcela informada manda');
+const naCar = M.montar({ ...ini, carencia: 'paga', feitas: [{ data: '2026-02-15', valor: 10000, prazo: false }] }, hoje).atual.linhas;
+perto(naCar[1].parcela, 1800, 0.001, 'amortizar na carência reduz os juros'); assert.equal(naCar.length, 26);
+assert(M.montar({ ...ini, carencia: 'somada', feitas: [{ data: '2026-01-20', valor: 10000, prazo: false }] }, hoje).saldo < cap.saldo, 'amortização na carência não se perde');
+assert.equal(M.carencia({ ...ini, contratado: '2026-03-10' }).meses, 0); assert.equal(M.lerNumero('-3,5', true), -3.5);
+assert(M.montar({ ...carta, indicePct: -4 }, hoje).atual.linhas[12].parcela < 1000, 'FIPE em queda reduz a parcela');
+
+// 9. Leitura de números.
 [['11.999', 11999], ['11.999,50', 11999.5], ['1500', 1500], ['', null]].forEach(([t, v]) => assert.equal(M.lerNumero(t), v));
 assert.equal(M.lerNumero('1.8', true), 1.8); assert(Number.isNaN(M.lerNumero('abc')));
 console.log('Conta conferida.');

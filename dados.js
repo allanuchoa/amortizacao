@@ -36,6 +36,35 @@ const Dados = (function () {
     confere(await comPrazo(getSupabaseClient().from(TABELA).delete().eq('id', id).eq('user_id', usuario)));
   }
 
+  // ---------- documentos ----------
+  // Bucket privado, em usuario/contrato/momento.nome. O nome vai em base64url porque o Storage recusa acentos.
+  const BUCKET = 'amortizacao', memoria = new Map(); // memoria: só no teste local, some ao recarregar
+  const DOCX = 'application/vnd.openxmlformats-officedocument.';
+  const TIPOS_ARQUIVO = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', docx: DOCX + 'wordprocessingml.document', xlsx: DOCX + 'spreadsheetml.sheet' };
+  const cifra = s => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const decifra = s => { try { return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))); } catch { return s; } };
+  const pasta = id => usuario + '/' + id, balde = () => getSupabaseClient().storage.from(BUCKET);
+  async function documentos(id) {
+    if (CONFIG.MOCK_BRIDGE) return (memoria.get(id) || []).map(x => ({ chave: x.chave, nome: x.arquivo.name, tamanho: x.arquivo.size }));
+    const l = confere(await comPrazo(balde().list(pasta(id), { limit: 1000, sortBy: { column: 'name', order: 'asc' } })));
+    return l.filter(x => x.id).map(x => ({ chave: x.name, nome: decifra(x.name.slice(x.name.indexOf('.') + 1)), tamanho: x.metadata?.size || 0 }));
+  }
+  async function anexar(id, arquivo) {
+    const p = arquivo.name.lastIndexOf('.'), ext = arquivo.name.slice(p), nome = [...arquivo.name.slice(0, p)].slice(0, 100).join('') + ext, chave = Date.now() + '.' + cifra(nome);
+    if (CONFIG.MOCK_BRIDGE) { memoria.set(id, [...(memoria.get(id) || []), { chave, arquivo }]); return; }
+    confere(await balde().upload(pasta(id) + '/' + chave, arquivo, { upsert: false, contentType: TIPOS_ARQUIVO[ext.slice(1).toLowerCase()] }));
+  }
+  async function abrirDocumento(id, x) {
+    if (CONFIG.MOCK_BRIDGE) return URL.createObjectURL(memoria.get(id).find(y => y.chave === x.chave).arquivo);
+    const baixa = /\.(docx|xlsx)$/i.test(x.nome) ? { download: x.nome } : undefined;
+    return confere(await comPrazo(balde().createSignedUrl(pasta(id) + '/' + x.chave, 60, baixa))).signedUrl;
+  }
+  async function apagarDocumentos(id, l) {
+    if (CONFIG.MOCK_BRIDGE) { memoria.set(id, (memoria.get(id) || []).filter(y => !l.some(x => x.chave === y.chave))); return; }
+    const r = confere(await comPrazo(balde().remove(l.map(x => pasta(id) + '/' + x.chave))));
+    if (r.length !== l.length) throw new Error('nem todos os documentos foram apagados'); // sem permissão, o Storage responde vazio, e não erro
+  }
+
   // Último valor conhecido, usado se o Banco Central não responder.
   const indices = { cdi: 13.65, tr: 2.07, ipca: 4.82, incc: 6.65, poupanca: 8.36, data: '30/12/2026', aoVivo: false };
   async function buscarIndices() {
@@ -54,5 +83,5 @@ const Dados = (function () {
     return indices;
   }
 
-  return { listar, gravar, apagar, indices, buscarIndices };
+  return { listar, gravar, apagar, documentos, anexar, abrirDocumento, apagarDocumentos, TIPOS_ARQUIVO, indices, buscarIndices };
 })();

@@ -7,7 +7,9 @@
     situacao   'andamento' | 'simulacao'     a simulação não anda com o calendário
     sistema    'price' | 'sac'               consórcio é sempre SAC com juro zero
     valor, total, inicio, dia                valor financiado (ou carta), parcelas, mês da 1ª parcela, vencimento
-    taxa, taxaTipo, parcela                  sem taxa, a parcela descobre a taxa
+    taxa, taxaTipo, parcela                  sem taxa, a parcela descobre a taxa; na Price com as duas, vale a parcela
+    custos     [{ valor, como }]             cobrados na contratação: 'somado' à dívida, 'descontado' do valor recebido ou pago à 'parte'
+    contratado, carencia                     data 'AAAA-MM-DD' e juros até a 1ª parcela: 'somada' à dívida ou 'paga' todo mês
     consorcio  { adm, fundo, seguro, base, reajusteEm, contemplacao }  taxas em % do crédito, base 'ano' | 'total';
                                              sem adm, a parcela descobre o total das taxas
     seguro, seguroEm {mês: R$}               valor por mês e exceções
@@ -26,6 +28,7 @@
   function lerNumero(texto, porcentagem) {
     var s = String(texto == null ? '' : texto).replace(/R\$|%|\s/g, '');
     if (!s) return null;
+    if (porcentagem && s[0] === '-') { var p = lerNumero(s.slice(1), true); return p === null ? NaN : -p; }
     if (!/^\d[\d.,]*$/.test(s)) return NaN;
     var virgula = s.lastIndexOf(','), ponto = s.lastIndexOf('.');
     if (virgula >= 0 && ponto >= 0) {
@@ -53,6 +56,7 @@
   // O extra entra depois da parcela k; k = 0 é antes da primeira. Por prazo: mantém a próxima parcela e
   // arredonda o número de meses. Regra conferida com simuladoramortizacao.com.br.
   // exato: mantém a parcela até o fim e deixa a última menor, como no consórcio.
+  // carencia: nos primeiros meses só se pagam os juros; n conta as parcelas depois dela.
   // O ajuste troca o saldo pelo do banco; só os extras marcados "depois" descontam dele.
   function simular(p) {
     var saldo = p.saldo, resta = p.n, linhas = [], k = 0, aj = p.ajuste, ajustado = 0, embutido = 0;
@@ -81,9 +85,9 @@
     while ((saldo > FIM || (aj && k < aj.k)) && k < 1200) {
       k++;
       var correcao = saldo * (p.corr ? p.corr(k) : 0) / 100, divida = saldo + correcao, juros = divida * p.i;
-      var amort = resta <= 1 ? divida : p.sac ? divida / resta : prestacao(divida, p.i, resta) - juros;
+      var amort = k <= (p.carencia || 0) ? 0 : resta <= 1 ? divida : p.sac ? divida / resta : prestacao(divida, p.i, resta) - juros;
       var seguro = divida <= FIM ? 0 : p.seguroEm && p.seguroEm[k] != null ? p.seguroEm[k] : p.seguro || 0;
-      saldo = divida - amort; resta--;
+      saldo = divida - amort; if (k > (p.carencia || 0)) resta--;
       if (saldo <= FIM) saldo = 0;
       var extra = fecharMes(k);
       linhas.push({ k: k, correcao: correcao, juros: juros, amort: amort, seguro: seguro,
@@ -146,12 +150,21 @@
     return p[2] >= Math.min(dia, ultimoDia(p[0], p[1])) ? m : m - 1;
   }
 
+  // Tempo entre a contratação e um mês antes da 1ª parcela. somar: meses de juros que entram na dívida; pagar: meses só de juros.
+  function carencia(c) {
+    if (!c.contratado || c.inicio == null || c.tipo === 'consorcio') return { meses: 0, somar: 0, pagar: 0 };
+    var p = c.contratado.split('-').map(Number), m = Math.max(0, c.inicio + Math.min(c.dia, 30) / 30 - (p[0] * 12 + p[1] - 1) - Math.min(p[2], 30) / 30 - 1);
+    return c.carencia === 'paga' ? { meses: m, somar: 0, pagar: Math.round(m) } : { meses: m, somar: m, pagar: 0 };
+  }
+
   // Ponto de partida da conta: a contratação ou, sem o valor financiado, o extrato.
   function resolver(c) {
     var consorcio = c.tipo === 'consorcio', sac = consorcio || c.sistema === 'sac', doInicio = c.valor != null;
     var n = doInicio ? c.total : c.extrato && c.extrato.restam;
     if (!n || (doInicio && c.inicio == null) || (consorcio && !doInicio)) return null;
-    var taxas = null, saldo = doInicio ? c.valor : c.extrato.saldo;
+    var taxas = null, saldo = doInicio ? c.valor : c.extrato.saldo, car = doInicio ? carencia(c) : { meses: 0, somar: 0, pagar: 0 }, custos = { somado: 0, descontado: 0, parte: 0 };
+    if (doInicio && !consorcio) (c.custos || []).forEach(function (x) { custos[x.como] += x.valor; });
+    saldo += custos.somado;
     if (consorcio) {
       var t = c.consorcio, vezes = c.valor / 100 * (t.base === 'total' ? 1 : n / 12);
       if (t.adm == null && c.parcela == null) return null;
@@ -160,14 +173,15 @@
       if (taxas.adm < 0) return { impossivel: true };
       saldo += taxas.adm + taxas.fundo + taxas.seguro;
     }
-    var i = consorcio ? 0 : c.taxa == null ? null : c.taxaTipo === 'mes' ? c.taxa / 100 : mensal(c.taxa);
+    var cheia = function (t) { return saldo * Math.pow(1 + t, car.somar); }; // dívida com os juros da carência
+    var i = consorcio ? 0 : c.taxa == null || (doInicio && !sac && c.parcela != null) ? null : c.taxaTipo === 'mes' ? c.taxa / 100 : mensal(c.taxa);
     if (i == null) {
       if (c.parcela == null) return null;
-      i = raizDe(function (t) { return primeira(saldo, t, n, sac) + (c.seguro || 0) - c.parcela; }, 0, 1);
+      i = raizDe(function (t) { return primeira(cheia(t), t, n, sac) + (c.seguro || 0) - c.parcela; }, 0, 1);
       if (i == null) return { impossivel: true };
     }
-    return { saldo: saldo, i: i, n: n, sac: sac, taxas: taxas, doInicio: doInicio, base: doInicio ? c.inicio - 1 : mesVencido(c.extrato.em, c.dia),
-      calculada: primeira(saldo, i, n, sac) + (c.seguro || 0) };
+    return { saldo: cheia(i), jurosCarencia: cheia(i) - saldo, carencia: car, custos: custos, i: i, n: n, sac: sac, taxas: taxas, doInicio: doInicio, base: doInicio ? c.inicio - 1 - car.pagar : mesVencido(c.extrato.em, c.dia),
+      calculada: primeira(cheia(i), i, n, sac) + (c.seguro || 0) };
   }
 
   function porParcela(mapa, base) {
@@ -196,11 +210,12 @@
     var r = resolver(c);
     if (!r || r.impossivel) return r;
     var base = r.base, e = c.extrato, ajuste = null, extras = {}, planos = {}, temPlano = false;
-    var p = { saldo: r.saldo, i: r.i, n: r.n, sac: r.sac, exato: c.tipo === 'consorcio', seguro: c.seguro, seguroEm: porParcela(c.seguroEm, base), corr: correcao(c, base) };
+    var p = { saldo: r.saldo, i: r.i, n: r.n, sac: r.sac, exato: c.tipo === 'consorcio', carencia: r.carencia.pagar, seguro: c.seguro, seguroEm: porParcela(c.seguroEm, base), corr: correcao(c, base) };
     var por = function (alvo, k, x) { (alvo[k] = alvo[k] || []).push(x); };
     if (r.doInicio && e) ajuste = { k: mesVencido(e.em, c.dia) - base, saldo: e.saldo, resta: e.restam };
     (c.feitas || []).forEach(function (f) {
       var k = mesVencido(f.data, c.dia) - base, depois = !!e && f.data > e.em;
+      if (k < 0 && c.contratado && f.data >= c.contratado) k = 0; // paga durante a carência somada: entra no começo da conta
       if (k < 0 || (!r.doInicio && !depois)) return; // o extrato já considera
       por(extras, k, { valor: f.valor, prazo: f.prazo, embutido: f.embutido, depois: depois });
     });
@@ -215,16 +230,25 @@
     });
     var simulado = temPlano ? simular(Object.assign({}, p, { extras: planos, ajuste: ajuste })) : null;
     if (simulado && simulado.extra - atual.extra < FIM) simulado = null;
-    var s = { c: c, base: base, kHoje: kHoje, i: r.i, calculada: r.calculada, doInicio: r.doInicio, valor: r.saldo, consorcio: c.tipo === 'consorcio',
+    var s = { c: c, base: base, kHoje: kHoje, i: r.i, calculada: r.calculada, doInicio: r.doInicio, valor: r.saldo, jurosCarencia: r.jurosCarencia, carencia: r.carencia, custos: r.custos, consorcio: c.tipo === 'consorcio',
       original: original, atual: atual, simulado: simulado };
     s.saldo = saldoEm(atual, kHoje);
     s.quitado = s.saldo <= FIM;
+    s.liquido = r.doInicio ? c.valor - r.custos.descontado - r.custos.parte : null;
     if (s.consorcio) {
       var kc = c.consorcio.contemplacao == null ? null : c.consorcio.contemplacao - base;
-      s.taxas = r.taxas; s.credito = c.valor;
-      for (var k = 1; k <= Math.min(kc || 0, r.n); k++) s.credito *= 1 + p.corr(k) / 100; // a carta acompanha o reajuste até a contemplação
+      s.taxas = r.taxas; s.credito = s.carta = c.valor; s.reajustes = [];
+      for (var k = 1; k <= Math.min(kc == null ? kHoje : kc, r.n); k++) { // a carta acompanha o reajuste até a contemplação
+        s.credito *= 1 + p.corr(k) / 100;
+        if (k <= kHoje) { s.carta = s.credito; if (p.corr(k)) s.reajustes.push({ mes: base + k, pct: p.corr(k), carta: s.carta }); }
+      }
     }
     return s;
+  }
+  // Custo efetivo ao mês: a taxa que iguala o que foi recebido a tudo que se paga.
+  function cet(s, r) {
+    if (!s.doInicio || s.consorcio || !(s.liquido > 0)) return null;
+    return raizDe(function (i) { return r.fluxo.reduce(function (t, v, k) { return t + v / Math.pow(1 + i, k + s.carencia.somar); }, -s.liquido); }, -0.5, 5);
   }
   function saldoEm(r, k) { return k < 1 ? r.aberto : k > r.meses ? 0 : r.linhas[k - 1].saldo; }
   // Do mês k em diante: o que falta pagar em uma versão do contrato.
@@ -254,7 +278,7 @@
   }
 
   raiz.Modelo = { lerNumero: lerNumero, mensal: mensal, anual: anual, simular: simular, fator: fator, ganho: ganho,
-    resolver: resolver, montar: montar, saldoEm: saldoEm, restante: restante, quitar: quitar, adiantar: adiantar,
+    resolver: resolver, carencia: carencia, cet: cet, montar: montar, saldoEm: saldoEm, restante: restante, quitar: quitar, adiantar: adiantar,
     ocorrencias: ocorrencias, mesVencido: mesVencido, ultimoDia: ultimoDia };
   if (typeof module !== 'undefined') module.exports = raiz.Modelo;
 })(typeof window !== 'undefined' ? window : globalThis);
