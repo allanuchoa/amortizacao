@@ -77,15 +77,20 @@
           <div class="pilha">
             <div id="vaga-geral">
               <section class="so-andamento card" id="k-feitas">
-                <div class="linha"><h2 id="h-feitas">Amortizações já feitas</h2><button type="button" class="btn btn-secondary" id="nova-feita">Adicionar</button></div>
+                <h2 id="h-feitas">Amortizações já feitas</h2>
                 <p class="dica" id="t-feitas"></p>
+                <div id="f-feita"></div>
+                <div class="linha"><p class="dica alerta" id="e-feita" role="status"></p><button type="button" class="btn btn-secondary" id="nova-feita">Adicionar</button></div>
                 <div id="feitas"></div>
               </section>
             </div>
             <section class="card simula">
-              <div class="linha"><h2 id="h-planos">Amortizações simuladas</h2><button type="button" class="btn btn-primary" id="novo-plano">Simular</button></div>
+              <h2 id="h-planos">Simular amortizações</h2>
               <p class="dica" id="t-planos"></p>
+              <div id="f-plano"></div>
+              <div class="linha"><p class="dica alerta" id="e-plano" role="status"></p><button type="button" class="btn btn-primary" id="novo-plano">Adicionar à simulação</button></div>
               <div id="planos"></div>
+              <button type="button" class="btn-texto" id="limpar-planos" hidden>Limpar simulação</button>
             </section>
           </div>
           <section class="card">
@@ -146,14 +151,26 @@
                 <div class="campo"><label for="total">Quantidade de parcelas</label><div class="caixa"><input id="total" data-m="inteiro" inputmode="numeric" autocomplete="transaction-amount"></div><p class="dica" id="d-total"></p></div>
                 <div class="campo so-juros"><label for="contratado">Data da contratação</label><div class="caixa"><input id="contratado" type="date"></div><p class="dica" id="d-contratado"></p></div>
                 <div class="campo"><label for="inicio">Data da 1ª parcela</label><div class="caixa"><input id="inicio" type="date"></div></div>
+                <div class="campo"><label for="diaAtual">Dia do vencimento, se mudou</label><div class="caixa"><input id="diaAtual" data-m="inteiro" inputmode="numeric" autocomplete="transaction-amount"></div></div>
                 <div class="campo larga-2" id="b-carencia" hidden><label for="carencia">Juros durante a carência</label><div class="caixa"><select id="carencia"><option value="somada">foram somados à dívida</option><option value="paga">foram pagos todo mês</option></select></div></div>
                 <div class="campo so-juros"><label for="parcela">Valor da parcela</label><div class="caixa"><span>R$</span><input id="parcela" data-m="dinheiro" inputmode="decimal" autocomplete="transaction-amount"></div><p class="dica" id="d-parcela"></p></div>
-                <div class="campo so-juros"><label for="taxa">Taxa de juros</label><div class="caixa"><input id="taxa" data-m="pct" inputmode="decimal" autocomplete="transaction-amount"><span>%</span><select id="taxaTipo" aria-label="Período da taxa"><option value="ano">ao ano</option><option value="mes">ao mês</option></select></div><p class="dica" id="d-taxa"></p></div>
+                <div class="campo so-juros"><label for="taxa">Taxa de juros</label><div class="caixa"><input id="taxa" data-m="pct" inputmode="decimal" autocomplete="transaction-amount"><span>%</span><select id="taxaTipo" aria-label="Período da taxa"><option value="ano">ao ano, efetiva</option><option value="nominal">ao ano, nominal</option><option value="mes">ao mês</option></select></div><p class="dica" id="d-taxa"></p></div>
               </div>
               <div class="segmentos dois so-juros" role="radiogroup" aria-label="Sistema de amortização">
                 <label><input type="radio" name="sistema" value="price"><span>Price: parcela fixa</span></label>
                 <label><input type="radio" name="sistema" value="sac"><span>SAC: parcela cai</span></label>
               </div>
+            </section>
+            <section class="card so-juros">
+              <h2>Seguro e taxa do boleto</h2>
+              <p class="dica">Entram em todas as parcelas, além da amortização e dos juros.</p>
+              <div class="dupla">
+                <div class="campo"><label for="seguro">Seguro</label><div class="caixa"><span>R$</span><input id="seguro" data-m="dinheiro" inputmode="decimal" autocomplete="transaction-amount"></div></div>
+                <div class="campo"><label for="tarifa">Taxa fixa por mês</label><div class="caixa"><span>R$</span><input id="tarifa" data-m="dinheiro" inputmode="decimal" autocomplete="transaction-amount"></div></div>
+                <div class="campo so-imovel"><label for="seguroMes">Mês do boleto com esse seguro</label><div class="caixa"><input id="seguroMes" type="month"></div></div>
+                <div class="campo so-imovel"><label for="avaliacao">Valor de avaliação do imóvel</label><div class="caixa"><span>R$</span><input id="avaliacao" data-m="dinheiro" inputmode="decimal" autocomplete="transaction-amount"></div></div>
+              </div>
+              <p class="dica so-imovel" id="d-seguro"></p>
             </section>
             <section class="card so-juros">
               <div class="linha"><h2>Taxas e seguros da contratação</h2><button type="button" class="btn btn-secondary" id="novo-custo">Adicionar</button></div>
@@ -174,7 +191,6 @@
             <details class="card" id="mais">
               <summary><h2 id="t-mais">Seguro mensal e correção</h2></summary>
               <div class="dupla">
-                <div class="campo so-juros larga-2"><label for="seguro">Seguros e tarifas por mês</label><div class="caixa"><span>R$</span><input id="seguro" data-m="dinheiro" inputmode="decimal" autocomplete="transaction-amount"></div></div>
                 <div class="campo"><label for="indice" id="l-indice">Correção</label><div class="caixa"><select id="indice"><option value="nenhum">Nenhuma</option><option value="tr">TR</option><option value="ipca">IPCA</option><option value="poupanca">Poupança</option><option value="incc">INCC</option><option value="fipe">FIPE</option><option value="outro">Outra</option></select></div></div>
                 <div class="campo" id="b-indicePct"><label for="indicePct" id="l-indicePct">Correção ao ano</label><div class="caixa"><input id="indicePct" data-m="pct" data-neg="1" autocomplete="transaction-amount"><span>%</span></div></div>
                 <div class="campo so-consorcio"><label for="reajusteEm">1º reajuste em qual parcela</label><div class="caixa"><input id="reajusteEm" data-m="inteiro" inputmode="numeric" autocomplete="transaction-amount"></div></div>
@@ -194,7 +210,7 @@
             <div id="vaga-contrato"></div>
             <details class="card so-andamento" id="k-extrato">
               <summary><h2>Acertar pelo extrato <span class="opcional">opcional</span></h2></summary>
-              <p class="dica">Se o saldo do banco for diferente do calculado, informe aqui. A conta segue a partir dele.</p>
+              <p class="dica">Se o saldo do banco for diferente do calculado, informe aqui. A conta segue a partir dele. Prefira o saldo do dia do vencimento: depois dele, o banco já soma parte da correção do mês seguinte.</p>
               <div class="dupla">
                 <div class="campo"><label for="exSaldo">Saldo devedor</label><div class="caixa"><span>R$</span><input id="exSaldo" data-m="dinheiro" inputmode="decimal" autocomplete="transaction-amount"></div></div>
                 <div class="campo"><label for="exEm">Data do extrato</label><div class="caixa"><input id="exEm" type="date"></div></div>
@@ -207,6 +223,8 @@
         </form>
       </div>
     </section>
+    <!-- Só na impressão -->
+    <section class="relatorio" id="relatorio" aria-hidden="true"></section>
   </main>
 
   <div class="barra-salvar" id="barra" inert>
@@ -217,12 +235,15 @@
   <div class="recado" id="recado" role="status" inert><span></span><button type="button" class="btn-texto" hidden>Desfazer</button></div>
 
   <template id="m-feita">
-    <div class="lanc">
+    <div class="item">
+      <div class="item-topo"><p><b data-c="t-valor"></b> <span data-c="t-quando"></span></p>
+        <div class="acoes"><button type="button" class="btn-texto" data-c="editar" aria-expanded="false">Editar</button><button type="button" class="btn-texto" data-c="tirar">Remover</button></div></div>
+      <div class="lanc" data-r="campos" hidden>
       <div class="campo"><label>Data</label><div class="caixa"><input data-c="data" type="date"></div></div>
       <div class="campo"><label>Valor</label><div class="caixa"><span>R$</span><input data-c="valor" data-m="dinheiro" inputmode="decimal" autocomplete="transaction-amount"></div></div>
       <div class="campo"><label>Reduziu</label><div class="caixa"><select data-c="modo"><option value="prazo">o prazo</option><option value="parcela">a parcela</option></select></div></div>
       <div class="campo so-consorcio"><label>Pago com</label><div class="caixa"><select data-c="origem"><option value="proprio">recurso próprio</option><option value="carta">a carta (embutido)</option></select></div></div>
-      <button type="button" class="btn-texto" data-c="tirar">Remover</button>
+      </div>
       <p class="dica" data-c="nota"></p>
     </div>
   </template>
@@ -235,14 +256,17 @@
     </div>
   </template>
   <template id="m-plano">
-    <div class="lanc">
+    <div class="item">
+      <div class="item-topo"><p><b data-c="t-valor"></b> <span data-c="t-quando"></span></p>
+        <div class="acoes"><button type="button" class="btn-texto" data-c="fiz">Já fiz</button><button type="button" class="btn-texto" data-c="restaurar">Voltar meses alterados</button><button type="button" class="btn-texto" data-c="editar" aria-expanded="false">Editar</button><button type="button" class="btn-texto" data-c="tirar">Remover</button></div></div>
+      <div class="lanc" data-r="campos" hidden>
       <div class="campo"><label>Valor</label><div class="caixa"><span>R$</span><input data-c="valor" data-m="dinheiro" inputmode="decimal" autocomplete="transaction-amount"></div></div>
       <div class="campo"><label>Quando</label><div class="caixa"><select data-c="freq"><option value="uma">Uma vez</option><option value="mes">Todo mês</option><option value="ano">Todo ano</option><option value="bienal">A cada 2 anos</option></select></div></div>
       <div class="campo"><label>Reduz</label><div class="caixa"><select data-c="modo"><option value="prazo">o prazo</option><option value="parcela">a parcela</option></select></div></div>
       <div class="campo"><label data-r="ini">A partir de</label><div class="caixa"><input data-c="ini" type="month"></div></div>
       <div class="campo" data-r="fim"><label>Até (opcional)</label><div class="caixa"><input data-c="fim" type="month"></div></div>
       <div class="campo so-consorcio"><label>Pago com</label><div class="caixa"><select data-c="origem"><option value="proprio">recurso próprio</option><option value="carta">a carta (embutido)</option></select></div></div>
-      <div class="acoes"><button type="button" class="btn-texto" data-c="fiz">Já fiz</button><button type="button" class="btn-texto" data-c="restaurar">Voltar meses alterados</button><button type="button" class="btn-texto" data-c="tirar">Remover</button></div>
+      </div>
       <p class="dica" data-c="nota"></p>
     </div>
   </template>

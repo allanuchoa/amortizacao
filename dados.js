@@ -83,5 +83,19 @@ const Dados = (function () {
     return indices;
   }
 
-  return { listar, gravar, apagar, documentos, anexar, abrirDocumento, apagarDocumentos, TIPOS_ARQUIVO, indices, buscarIndices };
+  // TR oficial por data de início, para corrigir cada mês já divulgado. Só datas vão ao Banco Central.
+  indices.trDe = {}; let trDesde = Infinity;
+  async function buscarTR(ano) {
+    ano = Math.max(1991, ano); if (ano >= trDesde) return false;
+    const fim = Math.min(trDesde - 1, new Date().getFullYear()), blocos = []; trDesde = ano;
+    for (let a = ano; a <= fim; a += 9) blocos.push([a, Math.min(a + 8, fim)]); // a consulta aceita até 10 anos
+    await Promise.all(blocos.map(async ([a, b]) => {
+      const r = await comPrazo(fetch(`https://api.bcb.gov.br/dados/serie/bcdata.sgs.226/dados?formato=json&dataInicial=01/01/${a}&dataFinal=31/12/${b}`));
+      if (!r.ok) throw new Error('Banco Central: ' + r.status);
+      (await r.json()).forEach(x => { const v = Number(x.valor); if (Number.isFinite(v)) indices.trDe[x.data.split('/').reverse().join('-')] = v; });
+    }));
+    return true;
+  }
+
+  return { buscarTR, listar, gravar, apagar, documentos, anexar, abrirDocumento, apagarDocumentos, TIPOS_ARQUIVO, indices, buscarIndices };
 })();

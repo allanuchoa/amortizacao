@@ -121,7 +121,18 @@ assert(M.montar({ ...ini, carencia: 'somada', feitas: [{ data: '2026-01-20', val
 assert.equal(M.carencia({ ...ini, contratado: '2026-03-10' }).meses, 0); assert.equal(M.lerNumero('-3,5', true), -3.5);
 assert(M.montar({ ...carta, indicePct: -4 }, hoje).atual.linhas[12].parcela < 1000, 'FIPE em queda reduz a parcela');
 
-// 9. Leitura de números.
+// 9. Boleto de financiamento imobiliário: taxa nominal, taxa fixa e seguro que varia (números fictícios).
+perto(M.taxaMes(12, 'nominal'), 0.01, 1e-12); perto(M.taxaMes(1, 'mes'), 0.01, 1e-12); perto(M.anual(M.taxaMes(9, 'ano')), 9, 1e-9);
+const casa = { ...base, tipo: 'imovel', sistema: 'sac', taxa: 12, taxaTipo: 'nominal', parcela: null, valor: 200000, total: 200, seguro: 50, tarifa: 25, indicePct: 1.2 };
+const fixo = M.montar(casa, hoje), ref = fixo.kHoje + 1, muda = M.montar({ ...casa, avaliacao: 300000, seguroMes: fixo.base + ref }, hoje), segs = muda.atual.linhas.map(l => l.seguro - 25);
+perto(fixo.atual.linhas[0].seguro, 75, 1e-9, 'sem avaliação, seguro constante mais a taxa'); perto(segs[ref - 1], 50, 1e-9, 'no mês do boleto, o valor do boleto');
+assert(segs[ref] < 50 && segs[ref - 2] > 50, 'cai com o saldo'); assert(segs[segs.length - 1] > 300000 * 0.000066, 'a parte do imóvel fica até o fim');
+const abate = M.montar({ ...casa, avaliacao: 300000, seguroMes: fixo.base + ref, planos: [{ valor: 50000, freq: 'uma', ini: fixo.base + ref, prazo: true }] }, hoje);
+assert(abate.simulado.linhas[ref].seguro < abate.atual.linhas[ref].seguro, 'amortizar reduz o seguro');
+perto(M.montar({ ...casa, avaliacao: 300000, seguroMes: fixo.base + ref, seguroEm: { [fixo.base + 3]: 80 } }, hoje).atual.linhas[2].seguro, 80, 1e-9, 'valor digitado no mês manda');
+assert.equal(M.carencia({ ...casa, contratado: '2025-12-10', diaInicio: 10, dia: 25 }).meses, M.carencia({ ...casa, contratado: '2025-12-10', dia: 10 }).meses, 'mudar o vencimento não cria carência');
+
+// 10. Leitura de números.
 [['11.999', 11999], ['11.999,50', 11999.5], ['1500', 1500], ['', null]].forEach(([t, v]) => assert.equal(M.lerNumero(t), v));
 assert.equal(M.lerNumero('1.8', true), 1.8); assert(Number.isNaN(M.lerNumero('abc')));
 console.log('Conta conferida.');

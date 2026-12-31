@@ -1,5 +1,19 @@
 # Changelog - Amortização
 
+## [0.4.0] - 2026-12-31
+### Adicionado
+- Taxa contratada e taxa efetiva nos números do topo e na lista de contratos; no consórcio, taxas sobre a carta e carta hoje. (Autor: Agente de IA Claude Opus 5.6)
+- PDF em formato de relatório: contrato, comparação, composição do total pago, gráfico, amortizações, ano a ano e mês a mês. (Autor: Agente de IA Claude Opus 5.6)
+- Seguro e taxa fixa do boleto em campos separados e à vista. No imobiliário, o seguro pode variar mês a mês com o saldo e o valor do imóvel. (Autor: Agente de IA Claude Opus 5.6)
+- TR oficial do Banco Central nos meses já divulgados, inclusive na próxima parcela. (Autor: Agente de IA Claude Opus 5.6)
+- Taxa ao ano nominal, além da efetiva, e dia do vencimento quando ele mudou depois da 1ª parcela. (Autor: Agente de IA Claude Opus 5.6)
+### Alterado
+- Formulário de amortização sempre aberto: "Adicionar" manda para a lista e deixa os campos prontos para a próxima. Cada item pode ser editado ou removido. (Autor: Agente de IA Claude Opus 5.6)
+- O topo mostra quanto da próxima parcela é seguro e taxa, ou avisa que eles não foram informados. (Autor: Agente de IA Claude Opus 5.6)
+- Topo, abas e cabeçalho das parcelas rolam com a página. (Autor: Agente de IA Claude Opus 5.6)
+### Corrigido
+- Amortização simulada para um mês futuro não recebe mais o aviso de mês passado. (Autor: Agente de IA Claude Opus 5.6)
+
 ## [0.3.0] - 2026-12-31
 ### Adicionado
 - Taxas e seguros da contratação: somados à dívida, descontados do valor ou pagos à parte, com o custo efetivo no quadro. (Autor: Agente de IA Claude Opus 5.6)
