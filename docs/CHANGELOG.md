@@ -1,5 +1,16 @@
 # Changelog - Amortização
 
+## [0.6.0] - 2027-01-01
+### Adicionado
+- CDI, percentual da aplicação e isenção de Imposto de Renda no próprio simulador da tela inicial. Se o CDI digitado difere do Banco Central, um botão volta ao oficial. (Autor: Agente de IA Claude Opus 5.6)
+- Período no gráfico da tela inicial, quando um contrato dura muito mais que os outros. (Autor: Agente de IA Claude Opus 5.6)
+- Total abatido desde o início ou em 12 meses. (Autor: Agente de IA Claude Opus 5.6)
+### Alterado
+- "E se eu amortizar agora?" diz em cada contrato se é melhor amortizar, melhor rentabilizar ou empate. Passar o mouse ou tocar na barra e na economia explica os números. (Autor: Agente de IA Claude Opus 5.6)
+- Menos texto na tela inicial. (Autor: Agente de IA Claude Opus 5.6)
+### Corrigido
+- Lance do consórcio tem linha própria no total abatido, também quando foi pago com dinheiro próprio. (Autor: Agente de IA Claude Opus 5.6)
+
 ## [0.5.0] - 2027-01-01
 ### Adicionado
 - Tela inicial em painel: saldo devedor somado, quanto caiu em 12 meses e de onde veio a queda, próximas parcelas, total que falta pagar e mês da última parcela. (Autor: Agente de IA Claude Opus 5.6)

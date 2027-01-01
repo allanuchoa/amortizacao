@@ -1,7 +1,7 @@
 # PRD - Amortização
 
 ## 1. O que a ferramenta faz
-Mostra a situação de cada contrato e o efeito de cada amortização. Mostra números e deixa os campos editáveis; não recomenda nem dá veredito. A decisão é do usuário.
+Mostra a situação de cada contrato e o efeito de cada amortização. Mostra números e deixa os campos editáveis; não recomenda nem dá veredito, com uma exceção pedida pelo usuário: a tag do simulador da tela inicial. A decisão é do usuário.
 
 ## 2. Uso
 Uso próprio. Os contratos são cadastrados uma vez e consultados de tempos em tempos. Ao abrir, as parcelas vencidas são consideradas pagas e o saldo é calculado para hoje. Nada é gravado sem clicar em Salvar.
@@ -26,9 +26,10 @@ O rendimento é um percentual do CDI, já descontado o IR regressivo, salvo se m
 
 ## 5. Tela inicial
 Soma os contratos em andamento; quitados, incompletos e simulações de financiamento ficam fora da soma.
-- **Queda em 12 meses:** dinheiro próprio, lance pago com a carta e parcelas menos a correção. Contrato mais novo que isso conta desde o começo.
+- **Abatido:** amortizações, lances e parcelas menos a correção, desde o início ou em 12 meses. No consórcio, todo pagamento extra até o mês da contemplação é lance, com a carta ou com dinheiro próprio; sem esse mês informado, todos são.
+- **Período do gráfico:** se o maior salto entre dois términos seguidos passa de 1,6 vez, o gráfico abre até o término anterior ao salto. O outro botão mostra tudo.
 - **Com a simulação:** aplica os planos salvos ao gráfico, ao total que falta pagar e às datas de término.
-- **E se eu amortizar agora?:** um valor pago junto com a próxima parcela, reduzindo o prazo, sem os planos salvos. Não grava nada. Usa o CDI e o IR da aba Quitação.
+- **E se eu amortizar agora?:** um valor pago junto com a próxima parcela, reduzindo o prazo, sem os planos salvos. Não altera contratos. Cada linha considera o valor inteiro naquele contrato. A barra é o custo da dívida ao ano; o risco, o rendimento líquido da aplicação no mesmo prazo. A tag compara os dois: "Melhor amortizar", "Melhor rentabilizar" ou, abaixo de 0,5 ponto, "Empate". A economia é o que as parcelas eliminadas somariam, menos o valor pago. CDI e IR são os mesmos da aba Quitação.
 - **Custo ao ano da tabela:** o que R$ 10.000 (ou o saldo, se menor) evitariam naquele contrato, pela mesma conta.
 
 ## 6. Limites conhecidos

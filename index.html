@@ -45,16 +45,21 @@
         <div class="inicio" id="i-topo">
           <section class="i-saldo">
             <div><h2 class="rotulo" id="i-rotulo">Saldo devedor</h2><p class="heroi" id="i-saldo"></p></div>
-            <div id="i-queda"></div>
+            <div id="i-queda">
+              <div class="linha"><p class="forte" id="i-abatido"></p><select id="i-desde" aria-label="Período somado"><option value="10000">desde o início</option><option value="12">em 12 meses</option></select></div>
+              <div class="partes" id="i-partes" aria-hidden="true"></div><ul class="origem" id="i-origem"></ul>
+            </div>
             <dl id="i-contas"></dl>
           </section>
           <section class="i-curva">
             <div class="linha"><h2>Como o saldo cai</h2>
-              <div class="segmentos dois" id="i-cenario" role="radiogroup" aria-label="Cenário"><label><input type="radio" name="cenario" value="atual" checked><span>Atual</span></label><label><input type="radio" name="cenario" value="sim"><span>Com a simulação</span></label></div>
+              <div class="controles">
+                <div class="segmentos" id="i-periodo" role="radiogroup" aria-label="Período do gráfico"><label><input type="radio" name="periodo" value="perto" checked><span id="i-perto"></span></label><label><input type="radio" name="periodo" value="tudo"><span id="i-tudo"></span></label></div>
+                <div class="segmentos" id="i-cenario" role="radiogroup" aria-label="Cenário"><label><input type="radio" name="cenario" value="atual" checked><span>Atual</span></label><label><input type="radio" name="cenario" value="sim"><span>Com a simulação</span></label></div>
+              </div>
             </div>
-            <p class="nota" id="i-nota"></p>
+            <p class="chaves" id="i-nota"></p>
             <div class="palco curva" id="i-palco" tabindex="0" role="img"><svg aria-hidden="true"></svg><div class="balao" id="i-balao" hidden></div></div>
-            <p class="chaves" id="i-chave"><span class="chave antes">Total sem a simulação</span></p>
           </section>
         </div>
         <section id="i-contratos">
@@ -64,15 +69,18 @@
         <section class="agora-se" id="i-agora">
           <div>
             <h2>E se eu amortizar agora?</h2>
-            <label for="i-valor" class="nota">Valor pago junto com a próxima parcela, reduzindo o prazo</label>
+            <label for="i-valor" class="nota">Pago com a próxima parcela, reduz o prazo</label>
             <div class="caixa grande"><span>R$</span><input id="i-valor" data-m="dinheiro" inputmode="decimal" autocomplete="transaction-amount" value="10.000,00"></div>
             <input type="range" id="i-barra" min="1000" step="1000" aria-label="Valor a amortizar">
-            <p class="dica" id="i-premissas"></p>
+            <div class="aplica">
+              <div class="campo"><label for="i-cdi">CDI ao ano</label><div class="caixa"><input id="i-cdi" data-m="pct" inputmode="decimal" autocomplete="transaction-amount"><span>%</span></div></div>
+              <div class="campo"><label for="i-pct">Aplicação rende</label><div class="caixa"><input id="i-pct" data-m="pct" inputmode="decimal" autocomplete="transaction-amount"><span>% do CDI</span></div></div>
+            </div>
+            <div class="linha extra"><label class="liga"><input type="checkbox" id="i-isento"><span>Sem Imposto de Renda</span></label><button type="button" class="btn-texto" id="i-oficial" hidden></button></div>
           </div>
           <div>
-            <div class="linha"><h3>Custo ao ano que o valor evita em cada contrato</h3><span class="chave-marca" id="i-marca"></span></div>
-            <div id="i-efeito" aria-live="polite"></div>
-            <p class="dica">O valor em reais é quanto sai do total a pagar. Contratos longos somam mais reais; o custo ao ano permite comparar prazos diferentes.</p>
+            <div class="linha"><h3>Custo da dívida por ano</h3><div class="chave-marca explica" tabindex="0"><span id="i-marca"></span><div class="balao">Se a barra passa do risco, amortizar ganha da aplicação; se não chega nele, a aplicação ganha.</div></div></div>
+            <div id="i-efeito"></div>
           </div>
         </section>
         <h2 class="secao" id="t-simulacoes">Simulações</h2>

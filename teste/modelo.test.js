@@ -141,8 +141,11 @@ assert.equal(M.carencia({ ...casa, contratado: '2025-12-10', diaInicio: 10, dia:
   assert.equal(M.amortizarAgora(seco, 0, hoje, cdi), null);
   assert.equal(M.amortizarAgora({ ...seco, planos: [{ valor: 900, freq: 'mes', ini: sSeco.base + sSeco.kHoje + 1, fim: null, prazo: true }] }, 5000, hoje, cdi).evita, ag.evita, 'planos salvos não entram');
   const paga1 = [{ data: '2026-02-20', valor: 4000, prazo: true }], sQ = M.montar({ ...seco, feitas: paga1 }, hoje), q = M.queda(sQ, 1200);
-  perto(q.proprio, 4000, 1e-9); perto(q.total, 50000 - sQ.saldo, 0.01, 'contrato novo conta desde o começo'); perto(q.proprio + q.carta + q.parcelas, q.total, 1e-9);
-  const lance = M.queda(M.montar({ ...carta, feitas: [{ data: '2026-02-20', valor: 3000, prazo: true, embutido: true }] }, hoje), 1200); perto(lance.carta, 3000, 1e-9); perto(lance.proprio, 0, 1e-9);
+  perto(q.amortizado, 4000, 1e-9); perto(q.lances, 0, 1e-9); perto(q.total, 50000 - sQ.saldo, 0.01, 'contrato novo conta desde o começo'); perto(q.amortizado + q.lances + q.parcelas, q.total, 1e-9);
+  const cota = (contemplacao, embutido) => M.queda(M.montar({ ...carta, consorcio: { ...regras, contemplacao }, feitas: [{ data: '2026-06-20', valor: 3000, prazo: true, embutido }] }, hoje), 1200);
+  perto(cota(null, true).lances, 3000, 1e-9); perto(cota(jan26 + 5, false).lances, 3000, 1e-9, 'lance com dinheiro próprio também é lance');
+  perto(cota(jan26 + 4, false).amortizado, 3000, 1e-9, 'depois da contemplação é amortização'); perto(cota(jan26 + 4, true).lances, 3000, 1e-9);
+  perto(M.queda(M.montar({ ...carta, feitas: [{ data: '2026-06-20', valor: 3000, prazo: true }] }, hoje), 3).lances, 0, 1e-9, 'fora do período não conta');
 }
 
 // 11. Leitura de números.

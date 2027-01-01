@@ -295,14 +295,15 @@
     r.menos = s.atual.meses - s.simulado.meses; r.quita = s.simulado.meses <= s.kHoje + 1;
     return r;
   }
-  // De onde veio a queda do saldo nos últimos n meses: dinheiro próprio, carta do consórcio e o resto
-  // (parcelas menos correção, e o acerto do extrato). Contrato mais novo que isso conta desde o começo.
+  // De onde veio a queda do saldo nos últimos n meses: lances, amortizações e o resto (parcelas menos
+  // correção, e o acerto do extrato). Contrato mais novo que isso conta desde o começo.
+  // No consórcio, o que foi pago até a contemplação é lance, com a carta ou com dinheiro próprio.
   function queda(s, n) {
-    var de = Math.max(0, s.kHoje - n), l = s.atual.linhas.slice(de, s.kHoje), inicial = s.kHoje <= n ? s.atual.extraInicial : 0;
-    var soma = function (c) { return l.reduce(function (t, x) { return t + x[c]; }, 0); };
-    var carta = soma('embutido') + (inicial ? s.atual.embutido - s.atual.linhas.reduce(function (t, x) { return t + x.embutido; }, 0) : 0);
-    var total = saldoEm(s.atual, de) + inicial - s.saldo, proprio = soma('extra') + inicial - carta;
-    return { total: total, proprio: proprio, carta: carta, parcelas: total - proprio - carta };
+    var de = Math.max(0, s.kHoje - n), inicial = s.kHoje <= n ? s.atual.extraInicial : 0, kc = !s.consorcio ? -1 : s.c.consorcio.contemplacao == null ? Infinity : s.c.consorcio.contemplacao - s.base;
+    var extras = inicial, lances = kc >= 0 ? inicial : 0;
+    s.atual.linhas.slice(de, s.kHoje).forEach(function (l) { extras += l.extra; lances += l.k <= kc ? l.extra : l.embutido; });
+    var total = saldoEm(s.atual, de) + inicial - s.saldo;
+    return { total: total, lances: lances, amortizado: extras - lances, parcelas: total - extras };
   }
   function numeros(sem, com, tx, r) {
     r.liquidoAno = liquidoAno(tx, Math.max(1, r.fim));

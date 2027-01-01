@@ -28,7 +28,7 @@ As regras gerais (stack, SSO, estados de tela, SQL idempotente) são as do templ
 ## 4. Regras de tela
 * O rascunho nunca divide objeto com a lista salva; senão "Descartar" deixa de funcionar.
 * Texto do usuário entra só por `textContent`.
-* A ferramenta mostra números. Não escreva recomendação nem veredito.
+* A ferramenta mostra números. Não escreva recomendação nem veredito, salvo a tag do simulador da tela inicial, pedida pelo usuário.
 * Amortização feita e simulada nunca se misturam: `feitas` altera o saldo, `planos` só a coluna da simulação (verde).
 * Uma rolagem só na página. A tabela atualiza no lugar para não perder o campo em edição.
 * Campo numérico leva `data-m` (`dinheiro`, `pct` ou `inteiro`); o formato é aplicado em um único ponto do `app.js`.
