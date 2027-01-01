@@ -132,7 +132,20 @@ assert(abate.simulado.linhas[ref].seguro < abate.atual.linhas[ref].seguro, 'amor
 perto(M.montar({ ...casa, avaliacao: 300000, seguroMes: fixo.base + ref, seguroEm: { [fixo.base + 3]: 80 } }, hoje).atual.linhas[2].seguro, 80, 1e-9, 'valor digitado no mês manda');
 assert.equal(M.carencia({ ...casa, contratado: '2025-12-10', diaInicio: 10, dia: 25 }).meses, M.carencia({ ...casa, contratado: '2025-12-10', dia: 10 }).meses, 'mudar o vencimento não cria carência');
 
-// 10. Leitura de números.
+// 10. Painel: amortizar agora e de onde veio a queda do saldo.
+{
+  const cdi = { cdi: 12, pct: 100, isento: false }, seco = { ...base, tipo: 'cdc', sistema: 'price', taxa: 2, taxaTipo: 'mes', parcela: null, valor: 50000, total: 48, seguro: 0, tarifa: 0, indicePct: 0 };
+  const sSeco = M.montar(seco, hoje), ag = M.amortizarAgora(seco, 5000, hoje, cdi);
+  perto(ag.custoAno, M.anual(0.02), 0.5, 'sem taxas nem correção, evita o juro do contrato'); assert(ag.menos > 0 && ag.evita > 0 && !ag.quita);
+  const tudo = M.amortizarAgora(seco, 1e6, hoje, cdi); assert(tudo.quita, 'valor acima da dívida quita'); perto(tudo.usado, sSeco.atual.linhas[sSeco.kHoje].saldo, 0.01, 'e usa só o que falta');
+  assert.equal(M.amortizarAgora(seco, 0, hoje, cdi), null);
+  assert.equal(M.amortizarAgora({ ...seco, planos: [{ valor: 900, freq: 'mes', ini: sSeco.base + sSeco.kHoje + 1, fim: null, prazo: true }] }, 5000, hoje, cdi).evita, ag.evita, 'planos salvos não entram');
+  const paga1 = [{ data: '2026-02-20', valor: 4000, prazo: true }], sQ = M.montar({ ...seco, feitas: paga1 }, hoje), q = M.queda(sQ, 1200);
+  perto(q.proprio, 4000, 1e-9); perto(q.total, 50000 - sQ.saldo, 0.01, 'contrato novo conta desde o começo'); perto(q.proprio + q.carta + q.parcelas, q.total, 1e-9);
+  const lance = M.queda(M.montar({ ...carta, feitas: [{ data: '2026-02-20', valor: 3000, prazo: true, embutido: true }] }, hoje), 1200); perto(lance.carta, 3000, 1e-9); perto(lance.proprio, 0, 1e-9);
+}
+
+// 11. Leitura de números.
 [['11.999', 11999], ['11.999,50', 11999.5], ['1500', 1500], ['', null]].forEach(([t, v]) => assert.equal(M.lerNumero(t), v));
 assert.equal(M.lerNumero('1.8', true), 1.8); assert(Number.isNaN(M.lerNumero('abc')));
 console.log('Conta conferida.');

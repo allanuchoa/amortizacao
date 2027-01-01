@@ -24,14 +24,21 @@ Os dois caminhos partem do mesmo dinheiro e terminam na data final do contrato.
 
 O rendimento é um percentual do CDI, já descontado o IR regressivo, salvo se marcado como isento.
 
-## 5. Limites conhecidos
+## 5. Tela inicial
+Soma os contratos em andamento; quitados, incompletos e simulações de financiamento ficam fora da soma.
+- **Queda em 12 meses:** dinheiro próprio, lance pago com a carta e parcelas menos a correção. Contrato mais novo que isso conta desde o começo.
+- **Com a simulação:** aplica os planos salvos ao gráfico, ao total que falta pagar e às datas de término.
+- **E se eu amortizar agora?:** um valor pago junto com a próxima parcela, reduzindo o prazo, sem os planos salvos. Não grava nada. Usa o CDI e o IR da aba Quitação.
+- **Custo ao ano da tabela:** o que R$ 10.000 (ou o saldo, se menor) evitariam naquele contrato, pela mesma conta.
+
+## 6. Limites conhecidos
 - CDI, TR, IPCA e INCC futuros são projeções: o valor atual repetido até o fim. A correção também é repetida no passado; o extrato ou a edição mês a mês corrige.
 - Ao reduzir o prazo, a parcela é mantida e os meses são arredondados. O banco pode recalcular de outro jeito; o extrato acerta a diferença.
 - Juros dos dias entre a última parcela e hoje não entram.
 - Consórcio não contemplado: quitar não libera o crédito. A venda da carta contemplada não é calculada.
 - Não considera multa, atraso nem troca de taxa no meio do contrato.
 
-## 6. Fontes
+## 7. Fontes
 Banco Central, séries SGS 4389 (CDI), 226 (TR), 195 (poupança), 433 (IPCA) e 192 (INCC). Sem resposta, vale o último número gravado em `dados.js`, e a tela informa a data do CDI.
 
 ## 7. Fora desta versão

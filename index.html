@@ -42,8 +42,39 @@
         </div>
       </div>
       <div id="e-lista" hidden>
-        <dl class="faixa" id="resumo"></dl>
-        <div class="grade" id="contratos"></div>
+        <div class="inicio" id="i-topo">
+          <section class="i-saldo">
+            <div><h2 class="rotulo" id="i-rotulo">Saldo devedor</h2><p class="heroi" id="i-saldo"></p></div>
+            <div id="i-queda"></div>
+            <dl id="i-contas"></dl>
+          </section>
+          <section class="i-curva">
+            <div class="linha"><h2>Como o saldo cai</h2>
+              <div class="segmentos dois" id="i-cenario" role="radiogroup" aria-label="Cenário"><label><input type="radio" name="cenario" value="atual" checked><span>Atual</span></label><label><input type="radio" name="cenario" value="sim"><span>Com a simulação</span></label></div>
+            </div>
+            <p class="nota" id="i-nota"></p>
+            <div class="palco curva" id="i-palco" tabindex="0" role="img"><svg aria-hidden="true"></svg><div class="balao" id="i-balao" hidden></div></div>
+            <p class="chaves" id="i-chave"><span class="chave antes">Total sem a simulação</span></p>
+          </section>
+        </div>
+        <section id="i-contratos">
+          <h2>Contratos</h2>
+          <table class="carteira"><thead><tr><th scope="col">Contrato</th><th scope="col">Saldo devedor</th><th scope="col">Próxima parcela</th><th scope="col">Custo ao ano</th><th scope="col">Termina em</th><th scope="col">Parcelas pagas</th></tr></thead><tbody id="contratos"></tbody></table>
+        </section>
+        <section class="agora-se" id="i-agora">
+          <div>
+            <h2>E se eu amortizar agora?</h2>
+            <label for="i-valor" class="nota">Valor pago junto com a próxima parcela, reduzindo o prazo</label>
+            <div class="caixa grande"><span>R$</span><input id="i-valor" data-m="dinheiro" inputmode="decimal" autocomplete="transaction-amount" value="10.000,00"></div>
+            <input type="range" id="i-barra" min="1000" step="1000" aria-label="Valor a amortizar">
+            <p class="dica" id="i-premissas"></p>
+          </div>
+          <div>
+            <div class="linha"><h3>Custo ao ano que o valor evita em cada contrato</h3><span class="chave-marca" id="i-marca"></span></div>
+            <div id="i-efeito" aria-live="polite"></div>
+            <p class="dica">O valor em reais é quanto sai do total a pagar. Contratos longos somam mais reais; o custo ao ano permite comparar prazos diferentes.</p>
+          </div>
+        </section>
         <h2 class="secao" id="t-simulacoes">Simulações</h2>
         <div class="grade" id="simulacoes"></div>
       </div>

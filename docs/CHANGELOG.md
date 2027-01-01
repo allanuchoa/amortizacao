@@ -1,5 +1,13 @@
 # Changelog - Amortização
 
+## [0.5.0] - 2027-01-01
+### Adicionado
+- Tela inicial em painel: saldo devedor somado, quanto caiu em 12 meses e de onde veio a queda, próximas parcelas, total que falta pagar e mês da última parcela. (Autor: Agente de IA Claude Opus 5.6)
+- Gráfico do saldo de todos os contratos, mês a mês, com o fim de cada um. "Com a simulação" aplica os planos já salvos. (Autor: Agente de IA Claude Opus 5.6)
+- "E se eu amortizar agora?": compara o mesmo valor em cada contrato pelo custo ao ano que evita, ao lado da aplicação. Não salva nada. (Autor: Agente de IA Claude Opus 5.6)
+### Alterado
+- Os contratos passam de cartões para uma tabela, que vira lista em telas estreitas. As simulações continuam em cartões. (Autor: Agente de IA Claude Opus 5.6)
+
 ## [0.4.0] - 2026-12-31
 ### Adicionado
 - Taxa contratada e taxa efetiva nos números do topo e na lista de contratos; no consórcio, taxas sobre a carta e carta hoje. (Autor: Agente de IA Claude Opus 5.6)

@@ -284,6 +284,26 @@
     var sem = [0].concat(s.atual.fluxo.slice(k + 1)), com = [extra(s.simulado) - extra(s.atual)].concat(s.simulado.fluxo.slice(k + 1));
     return numeros(sem, com, tx, { usado: s.simulado.extra - s.simulado.embutido - s.atual.extra + s.atual.embutido, evita: s.atual.total - s.simulado.total, fim: Math.max(sem.length, com.length) - 1 });
   }
+  // Um valor pago junto com a próxima parcela, reduzindo o prazo, sem contar os planos salvos. Sem efeito, devolve null.
+  function amortizarAgora(c, valor, hoje, tx) {
+    var s = montar(Object.assign({}, c, { planos: [] }), hoje);
+    if (!s || s.impossivel || s.quitado || !(valor > 0)) return null;
+    var mes = s.base + s.kHoje + 1;
+    s = montar(Object.assign({}, c, { planos: [{ valor: valor, freq: 'uma', ini: mes, fim: null, prazo: true, pula: [] }] }), hoje);
+    if (!s.simulado) return null;
+    var r = adiantar(s, tx);
+    r.menos = s.atual.meses - s.simulado.meses; r.quita = s.simulado.meses <= s.kHoje + 1;
+    return r;
+  }
+  // De onde veio a queda do saldo nos últimos n meses: dinheiro próprio, carta do consórcio e o resto
+  // (parcelas menos correção, e o acerto do extrato). Contrato mais novo que isso conta desde o começo.
+  function queda(s, n) {
+    var de = Math.max(0, s.kHoje - n), l = s.atual.linhas.slice(de, s.kHoje), inicial = s.kHoje <= n ? s.atual.extraInicial : 0;
+    var soma = function (c) { return l.reduce(function (t, x) { return t + x[c]; }, 0); };
+    var carta = soma('embutido') + (inicial ? s.atual.embutido - s.atual.linhas.reduce(function (t, x) { return t + x.embutido; }, 0) : 0);
+    var total = saldoEm(s.atual, de) + inicial - s.saldo, proprio = soma('extra') + inicial - carta;
+    return { total: total, proprio: proprio, carta: carta, parcelas: total - proprio - carta };
+  }
   function numeros(sem, com, tx, r) {
     r.liquidoAno = liquidoAno(tx, Math.max(1, r.fim));
     var custo = custoMensal(sem, com);
@@ -294,7 +314,7 @@
   }
 
   raiz.Modelo = { lerNumero: lerNumero, mensal: mensal, taxaMes: taxaMes, anual: anual, simular: simular, fator: fator, ganho: ganho,
-    resolver: resolver, carencia: carencia, cet: cet, montar: montar, saldoEm: saldoEm, restante: restante, quitar: quitar, adiantar: adiantar,
+    resolver: resolver, carencia: carencia, cet: cet, montar: montar, saldoEm: saldoEm, restante: restante, quitar: quitar, adiantar: adiantar, amortizarAgora: amortizarAgora, queda: queda,
     ocorrencias: ocorrencias, mesVencido: mesVencido, ultimoDia: ultimoDia };
   if (typeof module !== 'undefined') module.exports = raiz.Modelo;
 })(typeof window !== 'undefined' ? window : globalThis);

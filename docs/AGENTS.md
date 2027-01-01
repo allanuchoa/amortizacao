@@ -33,6 +33,7 @@ As regras gerais (stack, SSO, estados de tela, SQL idempotente) são as do templ
 * Uma rolagem só na página. A tabela atualiza no lugar para não perder o campo em edição.
 * Campo numérico leva `data-m` (`dinheiro`, `pct` ou `inteiro`); o formato é aplicado em um único ponto do `app.js`.
 * Todo campo com `data-m` leva `autocomplete="transaction-amount"`: "off" não impede o Chrome de sugerir cartão. Evite rótulos como "número" e "vencimento".
+* No painel inicial, a cor segue o contrato, em ordem fixa. Só quatro cores passam no teste de daltonismo; do quinto em diante, cinza e "Outros". Não crie nem repita cores.
 * Exportação em .xlsx, nunca CSV.
 
 ## 5. Mudanças

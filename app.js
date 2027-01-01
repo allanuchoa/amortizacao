@@ -48,6 +48,7 @@
   const pendentes = new Map(); // rascunhos não salvos, por contrato, enquanto a página estiver aberta
   const rende = { pct: '100', cdi: '', isento: false }; // cdi vazio = o do Banco Central
   try { const r = JSON.parse(localStorage.getItem('amortizacao:rende') || '{}'); for (const k in rende) if (typeof r[k] === typeof rende[k]) rende[k] = r[k]; } catch { /* preferência perdida, usa o padrão */ }
+  const premissas = () => ({ cdi: (rende.cdi ? N(rende.cdi, true) : IX.cdi) || 0, pct: N(rende.pct, true) || 0, isento: rende.isento });
   const mudou = () => !!rascunho && JSON.stringify(rascunho) !== original;
   const ehSim = d => d.situacao === 'simulacao', ehCons = d => d.tipo.startsWith('consorcio');
   const data = s => /^(19[89]|2\d\d)\d-/.test(s) ? { mes: deMes(s.slice(0, 7)), dia: +s.slice(8) } : { mes: null, dia: 10 };
@@ -194,11 +195,136 @@
     $('e-vazio').hidden = !(e === 'pronto' && !contratos.length); $('e-lista').hidden = $('acoes-lista').hidden = !cheio;
     $('faixa-exemplo').hidden = !(exemplo && cheio);
     if (!cheio) return;
-    const itens = contratos.map(cartao), ativos = itens.filter(x => !ehSim(x.d)), sims = itens.filter(x => ehSim(x.d)), vivos = ativos.filter(x => x.s && !x.s.quitado);
-    $('contratos').replaceChildren(...ativos.map(x => x.el)); $('simulacoes').replaceChildren(...sims.map(x => x.el)); $('t-simulacoes').hidden = !sims.length;
-    $('resumo').hidden = !vivos.length;
-    const soma = f => brl(vivos.reduce((t, x) => t + f(x.s, Modelo.restante(x.s.atual, x.s.kHoje)), 0));
-    $('resumo').replaceChildren(item('Saldo devedor', soma(s => s.saldo)), item('Parcelas por mês', soma((s, f) => f.proxima)), item('Falta pagar', soma((s, f) => f.total)), item('Já amortizado', soma(s => s.atual.extra)));
+    const sims = contratos.filter(r => ehSim(r.dados)).map(cartao);
+    $('simulacoes').replaceChildren(...sims.map(x => x.el)); $('t-simulacoes').hidden = !sims.length;
+    desenharInicio();
+  }
+
+  // ---------- início ----------
+  // Cor segue o contrato, pela ordem de cadastro entre os que têm saldo. Só quatro cores passam no teste de daltonismo; do quinto em diante, cinza e "Outros".
+  const CORES = 4, INDICE = { tr: 'TR', ipca: 'IPCA', incc: 'INCC', fipe: 'FIPE' };
+  let P = null, verSim = false; // P: o que a tela inicial mostra; I: o gráfico dela
+  let I = null;
+  const marca = n => { const i = cria('i', 'marca'); i.dataset.cor = Math.min(n, CORES); return i; };
+  const nomeDe = d => d.apelido || TIPOS[d.tipo];
+  const versao = x => verSim && x.s.simulado || x.s.atual;
+  const proximo = x => { const m = x.s.base + x.s.kHoje + 1, c = x.s.c; return String(Math.min(c.dia, Modelo.ultimoDia(Math.floor(m / 12), m % 12 + 1))).padStart(2, '0') + '/' + String(m % 12 + 1).padStart(2, '0'); };
+  function desenharInicio() {
+    const ativos = contratos.filter(r => !ehSim(r.dados)).map(r => ({ r, n: CORES, d: r.dados, nome: nomeDe(r.dados), ...analisar(r.dados) }));
+    const vivos = ativos.filter(x => x.s && !x.s.quitado);
+    vivos.forEach((x, n) => { x.n = n; }); // quitado e incompleto não gastam cor
+    P = { ativos, vivos }; if (!vivos.some(x => x.s.simulado)) verSim = false;
+    $('i-topo').hidden = $('i-agora').hidden = !vivos.length; $('i-contratos').hidden = !ativos.length;
+    $('i-cenario').hidden = !vivos.some(x => x.s.simulado); document.querySelector(`[name=cenario][value=${verSim ? 'sim' : 'atual'}]`).checked = true;
+    if (vivos.length) { topoInicio(); agora(); }
+    $('contratos').replaceChildren(...ativos.map(linhaContrato));
+    curva();
+  }
+  function topoInicio() {
+    const { vivos } = P, soma = f => vivos.reduce((t, x) => t + f(x), 0), com = vivos.filter(x => x.s.simulado), menos = com.reduce((t, x) => t + x.s.atual.total - x.s.simulado.total, 0);
+    const [, antes, inteiro, cent] = brl(soma(x => x.s.saldo)).match(/^(\D+)([\d.]+)(,\d+)$/);
+    $('i-saldo').replaceChildren(cria('small', '', antes), inteiro, cria('small', '', cent));
+    const q = vivos.map(x => Modelo.queda(x.s, 12)).reduce((a, b) => ({ total: a.total + b.total, proprio: a.proprio + b.proprio, carta: a.carta + b.carta, parcelas: a.parcelas + b.parcelas }));
+    const partes = [['Amortizações com dinheiro próprio', q.proprio], ['Lance pago com a carta do consórcio', q.carta], [q.parcelas < 0 ? 'Correção acima do que as parcelas abateram' : 'Parcelas, já descontada a correção', q.parcelas]].filter(p => Math.abs(p[1]) >= 0.5);
+    const barra = cria('div', 'partes'), lista = cria('ul', 'origem'); barra.setAttribute('aria-hidden', 'true');
+    partes.forEach(([nome, v], i) => {
+      if (v > 0) { const b = cria('i', 't' + i); b.style.flexGrow = v / 1000; barra.append(b); }
+      const li = cria('li'); li.append(cria('i', 't' + i), cria('span', '', nome), cria('span', '', (v < 0 ? '+ ' : '') + reais0(Math.abs(v)))); lista.append(li);
+    });
+    $('i-queda').hidden = !partes.length;
+    barra.hidden = lista.hidden = partes.length < 2;
+    $('i-queda').replaceChildren(cria('p', 'forte', q.total < 0 ? `O saldo cresceu ${reais0(-q.total)} em 12 meses` : `${reais0(q.total)} abatidos em 12 meses`), barra, lista);
+    const par = (r, v) => { const e = cria('div'); e.append(cria('dt', '', r), cria('dd', '', v)); return e; };
+    $('i-contas').replaceChildren(par('Próximas parcelas', brl(soma(x => Modelo.restante(x.s.atual, x.s.kHoje).proxima))),
+      par('Falta pagar até o fim', brl(soma(x => Modelo.restante(x.s.atual, x.s.kHoje).total) - (verSim ? menos : 0))), par('Última parcela', mesAno(Math.max(...vivos.map(x => x.s.base + versao(x).meses)))));
+    $('i-nota').textContent = verSim ? `Com os planos salvos em ${com.length > 2 ? com.length + ' contratos' : com.map(x => x.nome).join(' e ')}: ${brl(Math.abs(menos))} a ${menos < 0 ? 'mais' : 'menos'} no total.` : 'Com as parcelas e amortizações feitas até hoje.';
+    $('i-chave').style.visibility = verSim ? '' : 'hidden'; $('i-chave').hidden = !com.length; // guarda o lugar: a tela não pula ao alternar
+    $('i-rotulo').textContent = 'Saldo devedor em ' + dataBR(hoje());
+  }
+  function linhaContrato(x) {
+    const { d, s, n } = x, tr = cria('tr'), th = cria('th'), nome = cria('div', 'nome'), a = cria('a', '', x.nome);
+    const td = (rotulo, valor, sub) => { const c = cria('td'); c.dataset.r = rotulo; const e = cria('div'); e.append(cria('b', '', valor)); if (sub) e.append(cria('span', 'dica', sub)); c.append(e); tr.append(c); return e; };
+    th.scope = 'row'; a.href = '#/c/' + encodeURIComponent(x.r.id); nome.append(a, cria('span', 'dica', TIPOS[d.tipo]));
+    if (pendentes.has(x.r.id)) nome.append(cria('span', 'dica alerta', 'Há alterações não salvas'));
+    const cab = cria('div', 'cab'); cab.append(marca(n), nome); th.append(cab); tr.append(th);
+    if (!s || s.quitado) { const c = cria('td', 'so', s ? 'Quitado' : 'Dados incompletos. Abra para terminar.'); c.colSpan = 5; tr.append(c); return tr; }
+    const v = versao(x), f = Modelo.restante(s.atual, s.kHoje), tx = taxas(d, s), car = s.carencia.pagar, pagas = Math.max(0, s.kHoje - car), ix = d.indice !== 'nenhum' && N(d.indicePct, true) ? INDICE[d.indice] || 'correção' : '';
+    const custo = Modelo.amortizarAgora(s.c, Math.min(10000, s.saldo), hoje(), premissas());
+    td('Saldo devedor', brl(s.saldo)); td('Próxima parcela', brl(f.proxima), 'vence em ' + proximo(x));
+    td('Custo ao ano', custoDe(custo, s), s.consorcio ? ix && 'reajuste: ' + ix : tx.contratada != null ? pct(tx.contratada * 100) + ' ao mês' + (ix && ' + ' + ix) : '');
+    td('Termina em', mesAno(s.base + v.meses), (v.meses - s.kHoje === 1 ? 'falta ' : 'faltam ') + (v.meses - s.kHoje));
+    if (!s.doInicio) td('Parcelas pagas', '–');
+    else { const t = cria('div', 'trilho'), i = cria('i'); i.style.transform = `scaleX(${pagas / Math.max(1, v.meses - car)})`; t.append(i); td('Parcelas pagas', `${pagas} de ${v.meses - car}`).append(t); }
+    return tr;
+  }
+  const pct1 = v => num(v, 1) + '%', reais0 = v => 'R$\u00a0' + num(v, 0);
+  // No consórcio perto do fim não há reajuste a evitar em todo o período, e a taxa anual perde o sentido.
+  const custoDe = (q, s) => !q || q.custoAno == null || q.fim < 12 && s.consorcio ? '–' : pct1(q.custoAno);
+
+  // E se eu amortizar agora?
+  function agora() {
+    const v = N($('i-valor').value), tx = premissas(), maior = Math.max(...P.vivos.map(x => x.s.saldo)), barra = $('i-barra');
+    barra.max = Math.max(2000, Math.min(50000, Math.ceil(maior / 1000) * 1000)); if (document.activeElement !== barra) barra.value = v > 0 ? v : 1000; barra.setAttribute('aria-valuetext', brl(v > 0 ? v : 0));
+    $('i-marca').textContent = `Aplicação a ${num(tx.pct, tx.pct % 1 ? 1 : 0)}% do CDI`;
+    $('i-premissas').textContent = `CDI de ${pct(tx.cdi)} ao ano. ${tx.isento ? 'Aplicação sem Imposto de Renda.' : 'O rendimento já desconta o Imposto de Renda e muda com o prazo de cada contrato.'} Para mudar, abra a aba Quitação de um contrato.`;
+    const l = P.vivos.map(x => ({ ...x, q: v > 0 ? Modelo.amortizarAgora(x.s.c, v, hoje(), tx) : null })), teto = 1.1 * Math.max(1, ...l.flatMap(x => x.q ? [x.q.custoAno || 0, x.q.liquidoAno] : []));
+    $('i-efeito').replaceChildren(...l.map(x => {
+      const e = cria('div', 'efeito'), q = x.q, par = (c, a, b) => { const p = cria('div', c); p.append(cria('b', '', a), cria('span', 'dica', b)); return p; };
+      e.append(cria('b', 'quem', x.nome)); if (!q) { e.append(cria('span', 'dica sem', v > 0 ? 'Sem efeito: falta só uma parcela.' : 'Informe um valor.')); return e; }
+      const custo = custoDe(q, x.s), faixa = cria('div', 'medida'), barra = marca(x.n), m = cria('u');
+      barra.style.width = (custo === '–' ? 0 : Math.max(0, q.custoAno) / teto * 100) + '%'; m.style.left = q.liquidoAno / teto * 100 + '%'; faixa.append(barra, m); faixa.setAttribute('aria-hidden', 'true');
+      e.append(par('custo', custo, 'aplicação ' + pct1(q.liquidoAno)), faixa, par('sai', reais0(q.evita), q.quita ? 'quita com ' + reais0(q.usado) : q.menos ? plural(q.menos, 'parcela a menos', 'parcelas a menos') : 'mesmo prazo'));
+      return e;
+    }));
+  }
+  $('i-valor').addEventListener('input', () => { if (P?.vivos.length) agora(); });
+  $('i-barra').addEventListener('input', ev => { $('i-valor').value = texto(+ev.target.value); agora(); });
+  $('i-cenario').addEventListener('change', ev => { verSim = ev.target.value === 'sim'; desenharInicio(); });
+
+  // Saldo de todos os contratos, empilhado: embaixo, o que termina por último.
+  function curva() {
+    const palco = $('i-palco'), W = palco.clientWidth, H = 304, E = 52, D = 6, T = 10, B = 24, svg = palco.querySelector('svg'); I = null;
+    if (!W || !P?.vivos.length) return;
+    const { vivos } = P, m0 = Math.min(...vivos.map(x => x.s.base + x.s.kHoje)), no = (x, r, k) => Modelo.saldoEm(r, Math.max(x.s.kHoje, m0 + k - x.s.base));
+    const grupos = new Map(); vivos.forEach(x => { const c = Math.min(x.n, CORES), g = grupos.get(c) || { cor: c, nome: x.nome, l: [] }; if (g.l.length) g.nome = 'Outros'; g.l.push(x); grupos.set(c, g); });
+    const series = [...grupos.values()].map(g => ({ ...g, fim: Math.max(...g.l.map(x => x.s.base + versao(x).meses)) - m0, ordem: Math.max(...g.l.map(x => x.s.base + x.s.atual.meses)) })).sort((a, b) => b.ordem - a.ordem);
+    const n = Math.max(1, ...vivos.map(x => x.s.base + Math.max(versao(x).meses, x.s.atual.meses) - m0)), meses = Array.from({ length: n + 1 }, (_, k) => k);
+    let piso = meses.map(() => 0);
+    series.forEach(s => { s.v = meses.map(k => s.l.reduce((t, x) => t + no(x, versao(x), k), 0)); s.de = piso; piso = s.ate = s.v.map((v, k) => v + piso[k]); });
+    const total = piso, antes = verSim ? meses.map(k => vivos.reduce((t, x) => t + no(x, x.s.atual, k), 0)) : null, teto = meses.map(k => Math.max(total[k], antes ? antes[k] : 0));
+    const { passo, alto, rotulo } = escala(Math.max(...teto)), x = k => E + (W - E - D) * k / n, y = v => T + (H - T - B) * (1 - v / alto), f = document.createDocumentFragment();
+    for (let g = 0; g <= 3; g++) { f.append(forma('line', { x1: E, x2: W - D, y1: y(g * passo), y2: y(g * passo), class: 'grade-y' })); const t = forma('text', { x: E - 8, y: y(g * passo) + 4, 'text-anchor': 'end' }); t.textContent = rotulo(g * passo); f.append(t); }
+    const salto = Math.ceil(n / Math.max(2, Math.floor((W - E) / 110))), datas = meses.filter(k => k % salto === 0 && x(n) - x(k) > 100).concat(n);
+    datas.forEach(k => { const t = forma('text', { x: x(k), y: H - 4, 'text-anchor': k === 0 ? 'start' : k === n ? 'end' : 'middle' }); t.textContent = k ? mesAno(m0 + k) : 'Hoje'; f.append(t); });
+    const traco = l => l.map(([k, v]) => x(k).toFixed(1) + ' ' + y(v).toFixed(1)).join('L');
+    [...series].reverse().forEach(s => { const ks = meses.slice(0, s.fim + 1), cima = traco(ks.map(k => [k, s.ate[k]])); // a de baixo por último, para a linha dela não sumir
+      f.append(forma('path', { class: 'area', 'data-cor': s.cor, d: 'M' + cima + 'L' + traco(ks.map(k => [k, s.de[k]]).reverse()) + 'Z' }), forma('path', { class: 'borda', 'data-cor': s.cor, d: 'M' + cima })); });
+    if (antes) f.append(forma('path', { class: 'antes', d: 'M' + traco(meses.map(k => [k, antes[k]])) }));
+    fins(series, { f, x, y, W, D, T, total, teto, n, m0 });
+    const mira = forma('line', { y1: T, y2: H - B, class: 'mira', visibility: 'hidden' }); f.append(mira);
+    palco.classList.remove('mirando');
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H); svg.replaceChildren(f);
+    palco.setAttribute('aria-label', 'Saldo devedor de todos os contratos. ' + series.map(s => `${s.nome}: termina em ${mesAno(m0 + s.fim)}.`).join(' ') + ' Use as setas para ler mês a mês.');
+    I = { palco, balao: $('i-balao'), x, n, W, E, D, mira, k: 0, ler: k => [cria('b', '', (k ? mesAno(m0 + k) : 'Hoje') + ': ' + reais0(total[k])),
+      ...[...series].reverse().map(s => { const p = cria('span', 'valor'); p.append(marca(s.cor), cria('span', '', s.nome), cria('b', '', s.v[k] > 0.005 ? reais0(s.v[k]) : 'quitado')); return p; }), ...(antes ? [cria('span', 'chave antes', 'Sem a simulação: ' + reais0(antes[k]))] : [])] };
+    $('i-balao').hidden = true;
+  }
+  // Nome e data no fim de cada contrato, da direita para a esquerda, no lugar livre mais perto do ponto. Sem lugar, fica só o ponto: a tabela tem a data.
+  function fins(series, { f, x, y, W, D, T, total, teto, n, m0 }) {
+    const caixas = [], bate = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+    [...series].sort((a, b) => b.fim - a.fim).forEach(s => {
+      const px = x(s.fim), py = y(total[s.fim]), nome = s.nome.length > 18 ? s.nome.slice(0, 17) + '…' : s.nome, w = (nome.length + 9) * 6.9, lado = px + 8 + w <= W - D ? 1 : -1, x1 = lado > 0 ? px + 6 : px - 6 - w;
+      if (x1 > x(0)) {
+        const perto = teto.filter((_, k) => x(k + 1) >= x1 - 4 && x(k - 1) <= x1 + w), curva = y(Math.max(teto[s.fim], ...perto));
+        for (let b = Math.min(py - 12, curva - 6); b >= T + 12; b -= 6) {
+          const r = [x1, b - 13, x1 + w, b + 3], haste = [px - 1, b - 11, px + 1, py];
+          if (caixas.some(c => bate(c, r) || bate(c, haste))) continue;
+          caixas.push(r, haste); const t = forma('text', { x: lado > 0 ? px + 6 : px - 6, y: b, 'text-anchor': lado > 0 ? 'start' : 'end', class: 'fim' }), quando = forma('tspan', {});
+          quando.textContent = ' ' + mesAno(m0 + s.fim); t.append(nome, quando); f.append(forma('line', { x1: px, x2: px, y1: b - 11, y2: py, class: 'haste' }), t); break;
+        }
+      }
+      f.append(forma('circle', { cx: px, cy: py, r: 5, class: 'ponto', 'data-cor': s.cor }));
+    });
   }
 
   // ---------- contrato ----------
@@ -438,7 +564,7 @@
 
   // ---------- quitação ----------
   function quitacao() {
-    const cdi = rende.cdi ? N(rende.cdi, true) : IX.cdi, tx = { cdi: cdi || 0, pct: N(rende.pct, true) || 0, isento: rende.isento }, banco = N(rascunho.quitacao), valor = banco > 0 ? banco : S.saldo;
+    const tx = premissas(), banco = N(rascunho.quitacao), valor = banco > 0 ? banco : S.saldo;
     if (document.activeElement !== $('cdi')) $('cdi').value = rende.cdi || texto(IX.cdi);
     if (document.activeElement !== $('pct')) $('pct').value = rende.pct;
     $('isento').checked = rende.isento;
@@ -459,17 +585,20 @@
   // ---------- gráfico ----------
   const SVG = 'http://www.w3.org/2000/svg';
   const forma = (tag, attrs) => { const e = document.createElementNS(SVG, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+  function escala(topo) { // três linhas de grade em números redondos
+    const bruto = Math.max(1, topo) / 3, p10 = Math.pow(10, Math.floor(Math.log10(bruto))), passo = [1, 1.5, 2, 2.5, 5, 10].map(x => x * p10).find(x => x >= bruto);
+    return { passo, alto: passo * 3, rotulo: v => v >= 1e6 ? num(v / 1e6, v % 1e6 ? 1 : 0) + ' mi' : v >= 1000 ? num(v / 1000, v % 1000 ? 1 : 0) + ' mil' : num(v, 0) };
+  }
   let G = null;
   function grafico(palco = $('palco'), W = palco.clientWidth, H = 240) {
     const papel = palco.id !== 'palco'; if (!W) return;
     const cor = { 'Sem amortizar': 'sem', 'Com a simulação': 'sim' }, E = 58, D = 8, T = 10, B = 24, svg = palco.querySelector('svg');
     const series = versoes().map(([nome, r]) => ({ nome, classe: cor[nome] || 'atual', v: [r.aberto, ...r.linhas.map(l => l.saldo)] })), n = Math.max(...series.map(x => x.v.length)) - 1;
-    const topo = Math.max(...series.flatMap(x => x.v)), bruto = topo / 3, p10 = Math.pow(10, Math.floor(Math.log10(bruto))), passo = [1, 2, 2.5, 5, 10].map(x => x * p10).find(x => x >= bruto), alto = passo * 3;
+    const { passo, alto, rotulo } = escala(Math.max(...series.flatMap(x => x.v)));
     const x = k => E + (W - E - D) * k / n, y = v => T + (H - T - B) * (1 - v / alto), f = document.createDocumentFragment();
     for (let g = 0; g <= 3; g++) {
       f.append(forma('line', { x1: E, x2: W - D, y1: y(g * passo), y2: y(g * passo), class: 'grade-y' }));
-      const t = forma('text', { x: E - 8, y: y(g * passo) + 4, 'text-anchor': 'end' }), v = g * passo;
-      t.textContent = v >= 1e6 ? num(v / 1e6, v % 1e6 ? 1 : 0) + ' mi' : v >= 1000 ? num(v / 1000, v % 1000 ? 1 : 0) + ' mil' : num(v, 0); f.append(t);
+      const t = forma('text', { x: E - 8, y: y(g * passo) + 4, 'text-anchor': 'end' }); t.textContent = rotulo(g * passo); f.append(t);
     }
     const marcas = Math.min(n, Math.max(2, Math.floor((W - E) / 90)));
     for (let g = 0; g <= marcas; g++) {
@@ -483,22 +612,27 @@
     const chaves = series.map(s => cria('span', 'chave ' + s.classe, s.nome)); if (papel) return chaves;
     $('chaves').replaceChildren(...chaves);
     palco.setAttribute('aria-label', 'Saldo devedor. ' + series.map(s => `${s.nome}: zera em ${mesAno(S.base + s.v.length - 1)}.`).join(' ') + ' Use as setas para ler mês a mês.');
-    G = { x, n, series, mira, base: S.base, W, E, D, k: S.kHoje }; $('balao').hidden = true;
+    const base = S.base, car = S.carencia.pagar;
+    G = { palco, balao: $('balao'), x, n, mira, W, E, D, k: S.kHoje, ler: k => [cria('span', 'dica', `${mesAno(base + k)}, ${k && k <= car ? 'carência' : 'parcela ' + Math.max(0, k - car)}`), ...series.map(s => { const p = cria('span', 'chave ' + s.classe); p.append(cria('b', '', brl(s.v[k] || 0)), ' ' + s.nome.toLowerCase()); return p; })] };
+    $('balao').hidden = true;
   }
-  function mirar(k) {
+  // Mira e balão, no mouse, no toque e no teclado. qual() devolve o gráfico desenhado: G ou I.
+  function mirar(G, k) {
     if (!G) return; k = Math.max(0, Math.min(G.n, k)); G.k = k;
     G.mira.setAttribute('x1', G.x(k)); G.mira.setAttribute('x2', G.x(k)); G.mira.setAttribute('visibility', 'visible');
-    const b = $('balao');
-    b.replaceChildren(cria('span', 'dica', `${mesAno(G.base + k)}, ${k && k <= S.carencia.pagar ? 'carência' : 'parcela ' + Math.max(0, k - S.carencia.pagar)}`), ...G.series.map(s => { const p = cria('span', 'chave ' + s.classe); p.append(cria('b', '', brl(s.v[k] || 0)), ' ' + s.nome.toLowerCase()); return p; })); b.hidden = false;
+    const b = G.balao; b.replaceChildren(...G.ler(k)); b.hidden = false; G.palco.classList.add('mirando');
     const w = b.offsetWidth; b.style.transform = `translateX(${Math.max(0, Math.min(G.W - w, G.x(k) + (G.x(k) + w + 12 > G.W ? -w - 12 : 12)))}px)`;
   }
-  const largar = () => { if (G) { G.mira.setAttribute('visibility', 'hidden'); $('balao').hidden = true; } };
-  const palco = $('palco');
-  const apontar = ev => { if (!G) return; const r = palco.getBoundingClientRect(); mirar(Math.round((ev.clientX - r.left - G.E) / (G.W - G.E - G.D) * G.n)); };
-  palco.addEventListener('pointermove', apontar); palco.addEventListener('pointerdown', apontar);
-  palco.addEventListener('pointerleave', largar); palco.addEventListener('blur', largar);
-  palco.addEventListener('focus', () => { if (palco.matches(':focus-visible')) mirar(G?.k || 0); });
-  palco.addEventListener('keydown', ev => { const p = { ArrowRight: 1, ArrowLeft: -1, PageDown: 12, PageUp: -12, Home: -1e4, End: 1e4 }[ev.key]; if (p) { ev.preventDefault(); mirar(G.k + p); } });
+  function interagir(palco, qual) {
+    const largar = () => { const G = qual(); if (G) { G.mira.setAttribute('visibility', 'hidden'); G.balao.hidden = true; palco.classList.remove('mirando'); } };
+    const apontar = ev => { const G = qual(); if (!G) return; const r = palco.getBoundingClientRect(); mirar(G, Math.round((ev.clientX - r.left - G.E) / (G.W - G.E - G.D) * G.n)); };
+    palco.addEventListener('pointermove', apontar); palco.addEventListener('pointerdown', apontar);
+    palco.addEventListener('pointerleave', largar); palco.addEventListener('blur', largar);
+    palco.addEventListener('focus', () => { if (palco.matches(':focus-visible')) mirar(qual(), qual()?.k || 0); });
+    palco.addEventListener('keydown', ev => { const G = qual(), p = { ArrowRight: 1, ArrowLeft: -1, PageDown: 12, PageUp: -12, Home: -1e4, End: 1e4 }[ev.key]; if (p && G) { ev.preventDefault(); mirar(G, G.k + p); } });
+  }
+  const palco = $('palco'); interagir(palco, () => G); interagir($('i-palco'), () => I);
+  let larguraI = 0; new ResizeObserver(() => { const w = $('i-palco').clientWidth; if (w && w !== larguraI) { larguraI = w; curva(); } }).observe($('i-palco'));
   new ResizeObserver(() => { if (rascunho && S && aba === 'geral') pedir(); }).observe(palco);
 
   // ---------- parcelas ----------
